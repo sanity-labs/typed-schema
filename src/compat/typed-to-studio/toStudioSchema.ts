@@ -31,6 +31,7 @@ import {
   type ObjectLikeSchema,
   type ObjectShape,
   type ObjectUnionSchema,
+  type PrimitiveUnionSchema,
   type ReferenceSchema,
   type Schema,
 } from '../../defs'
@@ -62,6 +63,51 @@ function isGeopointSchema(schema: Schema) {
     isLiteralSchema(typeLiteral) &&
     typeLiteral.value === 'geopoint'
   )
+}
+
+/**
+ * The members of a primitive union, with nested unions flattened and `never()`
+ * left out
+ */
+function primitiveUnionMembers(schema: PrimitiveUnionSchema): Schema[] {
+  return schema.union.flatMap(lazyMember => {
+    const member = getLazySchema(lazyMember)
+    if (isNeverSchema(member)) return []
+    return isPrimitiveUnionSchema(member)
+      ? primitiveUnionMembers(member)
+      : [member]
+  })
+}
+
+/**
+ * A union of literals as a Studio string, number or boolean type that offers
+ * the literal values in `options.list`, or `undefined` if a member is not a
+ * literal
+ * @param schema - the union
+ * @param def - its form, for titles of the values
+ */
+function literalUnionType(schema: PrimitiveUnionSchema, def: Def | undefined) {
+  const members = primitiveUnionMembers(schema)
+  if (members.length === 0 || !members.every(isLiteralSchema)) {
+    return undefined
+  }
+  const values = members.map(member => member.value)
+  const valueTypes = new Set(values.map(value => typeof value))
+  if (valueTypes.size > 1) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "A union of literals of different types is not supported by Studio, falling back to 'string' type.",
+    )
+  }
+  return {
+    type: valueTypes.size === 1 ? [...valueTypes][0]! : 'string',
+    options: {
+      list: values.map(value => {
+        const title = def?.types?.[String(value)]?.title
+        return title === undefined ? value : {title, value}
+      }),
+    },
+  }
 }
 
 /**
@@ -146,6 +192,12 @@ function withStudioOverrides<T extends object>(
 }
 
 type Rule = any
+
+/** `studio.validation` from a form, for a type the schema adds no rules to */
+function studioCustomValidation(def: Def | undefined) {
+  const custom = def?.studio?.validation as ((rule: Rule) => Rule) | undefined
+  return custom ? {validation: custom} : {}
+}
 
 function constrain(rule: Rule, constraints: NumberConstraints | undefined) {
   if (!constraints) {
@@ -259,6 +311,7 @@ export function toStudioSchema<S extends DocumentSchema>(
       ...(def?.readonly !== undefined && {readOnly: def.readonly}),
       ...studioObjectFormOptions(def),
       fields: convertFields(schema.shape, context, def?.fields),
+      ...studioCustomValidation(def),
     },
     def,
   )
@@ -333,8 +386,13 @@ function convertItemType(
     return blockToStudioSchema(schema, context)
   }
   if (isPrimitiveUnionSchema(schema)) {
-    // we don't support this currently in v3, so fallback to the first type
-    const unionType = schema.union[0]
+    const literalUnion = literalUnionType(schema, undefined)
+    if (literalUnion) {
+      return literalUnion
+    }
+    // Studio has no array member for a union of primitive types, so the
+    // first member is used
+    const unionType = primitiveUnionMembers(schema)[0]
     if (!unionType) {
       throw new Error('Expected union schema to have at least one member type')
     }
@@ -348,10 +406,16 @@ function convertItemType(
   }
   if (isObjectLikeSchema(schema)) {
     const item = itemDef(schema, def)
+    const converted =
+      typeof item?.studio?.type === 'string'
+        ? // a type Studio already has, from a plugin for example
+          {type: item.studio.type as string}
+        : objectToStudioSchema(schema, context, schema.shape, item)
     return withStudioOverrides(
       {
-        ...objectToStudioSchema(schema, context, schema.shape, item),
+        ...converted,
         ...studioFormOptions(item),
+        ...studioCustomValidation(item),
       },
       item,
     ) as sanity.ArrayOfType
@@ -470,6 +534,10 @@ function convertFieldType(
       type: schema.typeName,
     }
   }
+  if (isPrimitiveUnionSchema(schema)) {
+    const literalUnion = literalUnionType(schema, def)
+    return literalUnion ? {name: fieldName, ...literalUnion} : []
+  }
   if (isObjectArraySchema(schema) || isPrimitiveArraySchema(schema)) {
     return {
       name: fieldName,
@@ -538,11 +606,9 @@ function objectToStudioSchema<S extends ObjectLikeSchema>(
     typeLiteral && isLiteralSchema(typeLiteral) ? typeLiteral.value : undefined
 
   // Only plain objects can become named top-level types: `image` and `file`
-  // have the built-in type name as their `_type`, and so does a block's `span`
+  // have the built-in type name as their `_type`
   const hoistableName =
-    isObjectSchema(schema) &&
-    typeof typeName === 'string' &&
-    typeName !== 'span'
+    isObjectSchema(schema) && typeof typeName === 'string'
       ? typeName
       : undefined
 
@@ -681,6 +747,44 @@ function referenceToStudioSchema(schema: ReferenceSchema) {
   const types = Array.from(new Set(to), type => ({type}))
   return {type: 'reference', to: types.length === 1 ? types[0] : types}
 }
+/** A block field's schema, with `lazy()` resolved and `optional()` removed */
+function blockField(lazySchema: Schema | undefined) {
+  if (!lazySchema) return undefined
+  const schema = getLazySchema(lazySchema)
+  return isOptionalSchema(schema) ? getLazySchema(schema.type) : schema
+}
+
+/** `{title, value}` for each literal in a block option, `undefined` if it is any string */
+function blockValues(lazySchema: Schema | undefined) {
+  const schema = blockField(lazySchema)
+  if (!schema) return undefined
+  const members = isPrimitiveUnionSchema(schema)
+    ? primitiveUnionMembers(schema)
+    : [schema]
+  const literals = members.filter(isLiteralSchema)
+  return literals.length === 0
+    ? undefined
+    : literals.map(({value}) => ({title: String(value), value}))
+}
+
+/** The fields of a block or span, which `BlockShape` leaves open */
+type BlockFields = {readonly [fieldName: string]: Schema | undefined}
+
+function isSpanSchema(schema: Schema) {
+  if (!isObjectSchema(schema)) return false
+  const typeLiteral = schema.shape._type
+  return (
+    typeLiteral !== undefined &&
+    isLiteralSchema(typeLiteral) &&
+    typeLiteral.value === 'span'
+  )
+}
+
+/**
+ * Converts a block: `style` and `listItem` become `styles` and `lists`, the
+ * span's mark decorators and the types allowed in `markDefs` become `marks`,
+ * and the other members of `children` become the inline types in `of`
+ */
 function blockToStudioSchema<S extends BlockSchema>(
   schema: S,
   context: Context,
@@ -690,13 +794,41 @@ function blockToStudioSchema<S extends BlockSchema>(
   const typeName =
     typeLiteral && isLiteralSchema(typeLiteral) ? typeLiteral.value : undefined
 
-  const {children} = schema.shape
+  const shape = schema.shape as BlockFields
+  const children = (blockField(shape.children) as ObjectArraySchema)
+    .element as ObjectUnionSchema
+  const span = children.union
+    .map(member => getLazySchema(member))
+    .find(isSpanSchema) as ObjectLikeSchema | undefined
+  const of = children.union
+    .filter(member => !isSpanSchema(getLazySchema(member)))
+    .flatMap(member => convertItem(member, context))
+
+  const marks = blockField(span && (span.shape as BlockFields).marks)
+  const decorators =
+    marks && isPrimitiveArraySchema(marks)
+      ? blockValues(marks.element)
+      : undefined
+
+  const markDefsArray = blockField(shape.markDefs)
+  const annotations =
+    markDefsArray && isObjectArraySchema(markDefsArray)
+      ? [convertItem(markDefsArray.element, context)].flat()
+      : []
+
+  const styles = blockValues(shape.style)
+  const lists = blockValues(shape.listItem)
+
   return {
     type: 'block',
     name: typeName,
-    of: (
-      (children as ObjectArraySchema).element as ObjectUnionSchema
-    ).union.flatMap(u => convertItem(u, context)),
+    ...(styles && {styles}),
+    ...(lists && {lists}),
+    marks: {
+      ...(decorators && {decorators}),
+      annotations,
+    },
+    of,
   }
 }
 

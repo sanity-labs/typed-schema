@@ -67,31 +67,23 @@ export const studioHuman = [
           {
             type: 'block',
             name: 'myCustomBlock',
-            of: [
-              {
-                fields: [
-                  {
-                    name: 'marks',
-                    of: [
-                      {
-                        options: {
-                          list: ['strong'],
-                        },
-                        type: 'string',
-                      },
-                    ],
-                    type: 'array',
-                  },
-                  {
-                    name: 'text',
-                    type: 'string',
-                  },
-                ],
-                name: 'span',
-                type: 'object',
-              },
-              {type: 'author'},
+            styles: [
+              {title: 'normal', value: 'normal'},
+              {title: 'h1', value: 'h1'},
+              {title: 'h2', value: 'h2'},
             ],
+            lists: [
+              {title: 'bullet', value: 'bullet'},
+              {title: 'number', value: 'number'},
+            ],
+            marks: {
+              decorators: [
+                {title: 'strong', value: 'strong'},
+                {title: 'em', value: 'em'},
+              ],
+              annotations: [{type: 'citation'}, {type: 'book'}],
+            },
+            of: [{type: 'author'}],
           },
           {
             name: 'image',
@@ -111,6 +103,16 @@ export const studioHuman = [
     name: 'author',
     type: 'object',
     fields: [{name: 'name', type: 'string'}],
+  },
+  {
+    name: 'citation',
+    type: 'object',
+    fields: [{name: 'foo', type: 'number'}],
+  },
+  {
+    name: 'book',
+    type: 'object',
+    fields: [{name: 'bar', type: 'number'}],
   },
   {
     name: 'avine',

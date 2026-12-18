@@ -50,7 +50,7 @@ export const Human = document({
         ]),
         decorator: union([literal('strong'), literal('em')]),
         annotation: union([
-          object({_type: literal('author'), foo: number()}),
+          object({_type: literal('citation'), foo: number()}),
           object({_type: literal('book'), bar: number()}),
         ]),
       }),

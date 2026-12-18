@@ -49,17 +49,8 @@ test('images and references in Portable Text', () => {
             {
               type: 'block',
               name: 'block',
-              of: [
-                {
-                  type: 'object',
-                  name: 'span',
-                  fields: [
-                    {name: 'marks', type: 'array', of: [{type: 'string'}]},
-                    {name: 'text', type: 'string'},
-                  ],
-                },
-                {type: 'reference', to: {type: 'author'}},
-              ],
+              marks: {annotations: []},
+              of: [{type: 'reference', to: {type: 'author'}}],
             },
             {
               type: 'image',
