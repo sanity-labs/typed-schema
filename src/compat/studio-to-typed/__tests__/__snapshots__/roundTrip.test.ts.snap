@@ -1,0 +1,189 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > api-response generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Author = s.document({_type: s.literal('author'), name: s.string()})
+export type Author = s.Infer<typeof Author>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > blog-post generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+// "author" is not among the converted types: a stub for references to it
+export const Author = s.document({_type: s.literal('author')})
+
+// "category" is not among the converted types: a stub for references to it
+export const Category = s.document({_type: s.literal('category')})
+
+export const Slug = s.object({_type: s.literal('slug'), current: s.string()})
+export type Slug = s.Infer<typeof Slug>
+
+export const Link = s.object({_type: s.literal('link'), href: s.string()})
+export type Link = s.Infer<typeof Link>
+
+export const Callout = s.object({
+  _type: s.literal('callout'),
+  tone: s.union([s.literal('info'), s.literal('warning')]),
+  text: s.string(),
+})
+export type Callout = s.Infer<typeof Callout>
+
+export const Post = s.document({
+  _type: s.literal('post'),
+  title: s.string(),
+  slug: Slug,
+  author: s.reference(Author),
+  mainImage: s.optional(s.image({alt: s.optional(s.string())})),
+  categories: s.optional(s.array(s.reference(Category))),
+  publishedAt: s.optional(s.dateTime()),
+  body: s.portableText({
+    block: s.block({
+      style: s.union([
+        s.literal('normal'),
+        s.literal('h2'),
+        s.literal('blockquote'),
+      ]),
+      list: s.literal('bullet'),
+      decorator: s.union([s.literal('strong'), s.literal('em')]),
+      annotation: Link,
+    }),
+    element: Callout,
+  }),
+})
+export type Post = s.Infer<typeof Post>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > constraints generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Row = s.object({
+  _type: s.literal('row'),
+  cells: s.array(s.number()),
+})
+export type Row = s.Infer<typeof Row>
+
+export const A = s.object({_type: s.literal('a'), a: s.string()})
+export type A = s.Infer<typeof A>
+
+export const B = s.object({_type: s.literal('b'), b: s.string()})
+export type B = s.Infer<typeof B>
+
+export const X = s.object({_type: s.literal('x')})
+export type X = s.Infer<typeof X>
+
+export const Fixed = s.document({
+  _type: s.literal('fixed'),
+  matrix: s.array(Row),
+  blocks: s.array(s.union([A, B])),
+  label: s.string(),
+  marker: X,
+  secret: s.string(),
+})
+export type Fixed = s.Infer<typeof Fixed>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > form generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Vaccination = s.object({
+  _type: s.literal('vaccination'),
+  vaccine: s.string(),
+  date: s.date(),
+})
+export type Vaccination = s.Infer<typeof Vaccination>
+
+export const Pet = s.document({
+  _type: s.literal('pet'),
+  name: s.string(),
+  species: s.enum(['cat', 'dog', 'rabbit']),
+  notes: s.optional(s.string()),
+  owner: s.object({name: s.string(), phone: s.optional(s.string())}),
+  chipped: s.boolean(),
+  chipId: s.optional(s.string()),
+  vaccinations: s.optional(s.array(Vaccination)),
+})
+export type Pet = s.Infer<typeof Pet>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > lifecycles generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Author = s.document({_type: s.literal('author'), name: s.string()})
+export type Author = s.Infer<typeof Author>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > person generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Person = s.document({
+  _type: s.literal('person'),
+  fullName: s.string(),
+  portrait: s.optional(s.image()),
+  links: s.optional(s.array(s.object({label: s.string(), url: s.string()}))),
+})
+export type Person = s.Infer<typeof Person>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > portable-text generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+export const Link = s.object({_type: s.literal('link'), href: s.string()})
+export type Link = s.Infer<typeof Link>
+
+export const CodeBlock = s.object({
+  _type: s.literal('codeBlock'),
+  code: s.string(),
+})
+export type CodeBlock = s.Infer<typeof CodeBlock>
+
+export const Page = s.document({
+  _type: s.literal('page'),
+  body: s.portableText({
+    block: s.block({
+      style: s.union([s.literal('normal'), s.literal('h1'), s.literal('h2')]),
+      list: s.union([s.literal('bullet'), s.literal('number')]),
+      decorator: s.union([s.literal('strong'), s.literal('em')]),
+      annotation: Link,
+    }),
+    element: CodeBlock,
+  }),
+})
+export type Page = s.Infer<typeof Page>
+"
+`;
+
+exports[`typed schema → toStudioSchema() → studioToTypedCode() → toStudioSchema() > recipe generated code 1`] = `
+"import * as s from '@sanity-labs/typed-schema'
+
+// "cuisine" is not among the converted types: a stub for references to it
+export const Cuisine = s.document({_type: s.literal('cuisine')})
+
+// "chef" is not among the converted types: a stub for references to it
+export const Chef = s.document({_type: s.literal('chef')})
+
+export const Slug = s.object({_type: s.literal('slug'), current: s.string()})
+export type Slug = s.Infer<typeof Slug>
+
+export const Recipe = s.document({
+  _type: s.literal('recipe'),
+  name: s.string(),
+  slug: Slug,
+  difficulty: s.enum(['easy', 'medium', 'hard']),
+  publishedAt: s.dateTime(),
+  prepTime: s.optional(s.number({min: 0})),
+  cuisine: s.optional(s.reference(Cuisine)),
+  chef: s.optional(s.reference(Chef)),
+  image: s.optional(s.image()),
+  instructions: s.optional(s.array(s.block({}))),
+  source: s.optional(s.string()),
+})
+export type Recipe = s.Infer<typeof Recipe>
+"
+`;
