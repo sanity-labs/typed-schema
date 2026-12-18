@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+### Minor Changes
+
+- [#82](https://github.com/sanity-labs/typed-schema/pull/82) [`29c8931`](https://github.com/sanity-labs/typed-schema/commit/29c89314b82be31020c5df98e18f8b42822ae102) Thanks [@bjoerge](https://github.com/bjoerge)! - `enum()` can be an `array()` element and a member of a `union()` of primitives. `array(s.enum(['a', 'b']))` infers `('a' | 'b')[]`, and `toStudioSchema()` converts it to an array of strings or numbers with `options.list`.
+
+### Patch Changes
+
+- [#80](https://github.com/sanity-labs/typed-schema/pull/80) [`4313378`](https://github.com/sanity-labs/typed-schema/commit/4313378c11013e97fa1878c9c9930e0452f0524e) Thanks [@bjoerge](https://github.com/bjoerge)! - `parse()` accepts values that are a multiple of a fractional `step` in `number()`, such as `0.3` for `step: 0.1`. These were rejected before because of floating-point rounding.
+
 ## 0.8.0
 
 ### Minor Changes
