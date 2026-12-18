@@ -14,7 +14,7 @@ import {string} from '../../../creators/string'
 import {union} from '../../../creators/union'
 import {type ObjectSchemaOf, type Schema} from '../../../defs'
 import {deepPartial} from '../../../utils/deepPartial'
-import {toClassicSchema} from '../toClassicSchema'
+import {toStudioSchema} from '../toStudioSchema'
 import {withoutValidation} from './withoutValidation'
 
 describe('recursive schemas', () => {
@@ -28,7 +28,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Node})
 
-    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
+    expect(withoutValidation(toStudioSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -55,7 +55,7 @@ describe('recursive schemas', () => {
     })
     const List = document({_type: literal('list'), items: array(Item)})
 
-    expect(withoutValidation(toClassicSchema(List))).toEqual([
+    expect(withoutValidation(toStudioSchema(List))).toEqual([
       {
         type: 'document',
         name: 'list',
@@ -84,7 +84,7 @@ describe('recursive schemas', () => {
       },
     })
 
-    expect(withoutValidation(toClassicSchema(Person))).toEqual([
+    expect(withoutValidation(toStudioSchema(Person))).toEqual([
       {
         type: 'document',
         name: 'person',
@@ -121,7 +121,7 @@ describe('recursive schemas', () => {
       body: Section,
     })
 
-    expect(withoutValidation(toClassicSchema(Article))).toEqual([
+    expect(withoutValidation(toStudioSchema(Article))).toEqual([
       {
         type: 'document',
         name: 'article',
@@ -159,7 +159,7 @@ describe('recursive schemas', () => {
       others: array(Node),
     })
 
-    const types = toClassicSchema(Tree)
+    const types = toStudioSchema(Tree)
     expect(types.map(type => type.name)).toEqual(['tree', 'node'])
     expect(withoutValidation(types[0])).toEqual({
       type: 'document',
@@ -184,7 +184,7 @@ describe('recursive schemas', () => {
       backup: optional(Node),
     })
 
-    const types = toClassicSchema(Tree)
+    const types = toStudioSchema(Tree)
     expect(types.map(type => type.name)).toEqual(['tree', 'node'])
     expect(types[0]).toMatchObject({
       fields: [
@@ -204,7 +204,7 @@ describe('recursive schemas', () => {
       tags: lazy((): Schema => array(string())),
     })
 
-    expect(withoutValidation(toClassicSchema(Place))).toEqual([
+    expect(withoutValidation(toStudioSchema(Place))).toEqual([
       {
         type: 'document',
         name: 'place',
@@ -233,7 +233,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Node})
 
-    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
+    expect(withoutValidation(toStudioSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -260,7 +260,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Branch})
 
-    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
+    expect(withoutValidation(toStudioSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -301,7 +301,7 @@ describe('recursive schemas', () => {
       others: array(Node),
     })
 
-    expect(withoutValidation(toClassicSchema(deepPartial(Tree)))).toEqual([
+    expect(withoutValidation(toStudioSchema(deepPartial(Tree)))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -335,7 +335,7 @@ describe('recursive schemas', () => {
     })
     const Doc = document({_type: literal('doc'), root: Wrapper})
 
-    expect(withoutValidation(toClassicSchema(Doc))).toEqual([
+    expect(withoutValidation(toStudioSchema(Doc))).toEqual([
       {
         type: 'document',
         name: 'doc',
@@ -378,7 +378,7 @@ describe('recursive schemas', () => {
     })
     const Doc = document({_type: literal('doc'), a: N1, b: N2})
 
-    expect(() => toClassicSchema(Doc)).toThrow(
+    expect(() => toStudioSchema(Doc)).toThrow(
       /two different object types have the `_type` "node"/,
     )
   })
@@ -392,7 +392,7 @@ describe('recursive schemas', () => {
     })
     const Doc = document({_type: literal('doc'), root: Outer})
 
-    expect(() => toClassicSchema(Doc)).toThrow(
+    expect(() => toStudioSchema(Doc)).toThrow(
       /two different object types have the `_type` "node"/,
     )
   })
@@ -405,7 +405,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Node})
 
-    expect(() => toClassicSchema(Tree)).toThrow(/needs a `_type` literal/)
+    expect(() => toStudioSchema(Tree)).toThrow(/needs a `_type` literal/)
   })
 
   test('throws on a recursive object without a `_type` literal passed through `deepPartial()`', () => {
@@ -416,7 +416,7 @@ describe('recursive schemas', () => {
     })
     const Tree = deepPartial(document({_type: literal('tree'), root: Node}))
 
-    expect(() => toClassicSchema(Tree)).toThrow(/needs a `_type` literal/)
+    expect(() => toStudioSchema(Tree)).toThrow(/needs a `_type` literal/)
   })
 
   test('self-reference from an image through a typed object', () => {
@@ -430,7 +430,7 @@ describe('recursive schemas', () => {
     })
     const Page = document({_type: literal('page'), gallery: Gallery})
 
-    expect(withoutValidation(toClassicSchema(Page))).toEqual([
+    expect(withoutValidation(toStudioSchema(Page))).toEqual([
       {
         type: 'document',
         name: 'page',
@@ -460,7 +460,7 @@ describe('recursive schemas', () => {
       }),
     })
 
-    expect(withoutValidation(toClassicSchema(Post))).toEqual([
+    expect(withoutValidation(toStudioSchema(Post))).toEqual([
       {
         type: 'document',
         name: 'post',
@@ -484,7 +484,7 @@ describe('recursive schemas', () => {
     })
     const Doc = document({_type: literal('doc'), figure: Figure})
 
-    expect(() => toClassicSchema(Doc)).toThrow(
+    expect(() => toStudioSchema(Doc)).toThrow(
       /Cannot convert recursive image schema: an image or file cannot become a named type, so the cycle must pass through an object with a `_type` literal or a reference\(\)/,
     )
   })

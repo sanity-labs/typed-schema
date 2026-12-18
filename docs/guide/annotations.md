@@ -138,11 +138,11 @@ s.getAnnotations(Recipe.shape.title)?.description
 // 'Shown as the heading on the recipe page'
 ```
 
-[`toClassicSchema`](/guide/studio) maps `title`, `description`, `deprecated` and `readOnly` onto the Studio field definitions.
+[`toStudioSchema`](/guide/studio) maps `title`, `description`, `deprecated` and `readOnly` onto the Studio field definitions.
 
 ## Translations
 
-Any text can be given per locale. `getAnnotations(schema, {locale, fallback})` resolves it to a string, and so does `toClassicSchema(schema, {locale})`:
+Any text can be given per locale. `getAnnotations(schema, {locale, fallback})` resolves it to a string, and so does `toStudioSchema(schema, {locale})`:
 
 ```ts twoslash
 import * as s from '@sanity-labs/typed-schema'

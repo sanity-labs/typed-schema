@@ -81,7 +81,7 @@ pnpm install
 | `pnpm typecheck`             | `tsc` on `src/`; `pnpm typecheck:examples` covers `examples/` and `experiments/` |
 | `pnpm lint`, `pnpm format`   | oxlint and oxfmt                                                                 |
 | `pnpm check`                 | Everything CI runs                                                               |
-| `pnpm example:compat-studio` | A Sanity Studio using `toClassicSchema`                                          |
+| `pnpm example:compat-studio` | A Sanity Studio using `toStudioSchema`                                           |
 | `pnpm docs:dev`              | The documentation site in `docs/`; `pnpm docs:build` builds it                   |
 
 `examples/` holds small, typechecked examples; a branch with a new example is a good way to report a bug or a gap. `experiments/` holds code that is not part of the package.

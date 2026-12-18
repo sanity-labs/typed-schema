@@ -51,7 +51,7 @@ export function playgroundTypes(): Plugin {
       files['/node_modules/@sanity-labs/typed-schema/index.d.ts'] =
         readFileSync(dtsPath, 'utf8')
       // The declarations import one type from @sanity/types (used by
-      // toClassicSchema). A stub avoids shipping that package's types.
+      // toStudioSchema). A stub avoids shipping that package's types.
       files['/node_modules/@sanity/types/package.json'] = JSON.stringify({
         name: '@sanity/types',
         types: './index.d.ts',

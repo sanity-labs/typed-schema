@@ -3,7 +3,7 @@
 ## Example
 
 ```ts
-import {toClassicSchema} from '@sanity-labs/typed-schema'
+import {toStudioSchema} from '@sanity-labs/typed-schema'
 import {visionTool} from '@sanity/vision'
 import {defineConfig} from 'sanity'
 import {deskTool} from 'sanity/desk'
@@ -12,7 +12,7 @@ import {human} from './schemas/human'
 
 export default defineConfig({
   name: 'default',
-  title: 'Sanity Classic (v3) Studio',
+  title: 'Typed Schema Studio',
 
   projectId: 'ppsg7ml5',
   dataset: 'production',
@@ -20,7 +20,7 @@ export default defineConfig({
   plugins: [deskTool(), visionTool()],
 
   schema: {
-    types: toClassicSchema(human),
+    types: toStudioSchema(human),
     //      ^--- this is all you need
   },
 })
