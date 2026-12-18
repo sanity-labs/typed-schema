@@ -167,6 +167,35 @@ describe('object parsing', () => {
   })
 })
 
+describe('optional parsing', () => {
+  const Sensor = object({_type: literal('sensor'), label: optional(string())})
+
+  test('null parses as a missing field', () => {
+    // what a GROQ projection returns for a field the document doesn't have
+    expect(parse(Sensor, {_type: 'sensor', label: null})).toEqual({
+      ok: true,
+      value: {_type: 'sensor'},
+    })
+    expect(parse(optional(string()), null)).toEqual({
+      ok: true,
+      value: undefined,
+    })
+  })
+
+  test('a value still parses against the inner schema', () => {
+    expect(parse(Sensor, {_type: 'sensor', label: 'Kitchen'})).toEqual({
+      ok: true,
+      value: {_type: 'sensor', label: 'Kitchen'},
+    })
+    expect(parse(Sensor, {_type: 'sensor', label: 1}).ok).toBe(false)
+  })
+
+  test('null is still rejected where the field is required', () => {
+    const Required = object({_type: literal('sensor'), label: string()})
+    expect(parse(Required, {_type: 'sensor', label: null}).ok).toBe(false)
+  })
+})
+
 describe('object array parsing', () => {
   test('parsing of simple array', () => {
     const schema = array(object({foo: string()}))
