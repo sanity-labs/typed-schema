@@ -16,13 +16,13 @@
   },
   "dependencies": {
     "@sanity-labs/typed-schema": "workspace:^",
-    "@sanity/vision": "^6.18.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "sanity": "^6.18.0",
-    "styled-components": "^6.5.3"
+    "@sanity/vision": "^7.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sanity": "^7.1.0",
+    "styled-components": "^6.7.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0"
+    "@types/react": "^19.3.4"
   }
 }

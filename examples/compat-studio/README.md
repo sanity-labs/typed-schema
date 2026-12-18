@@ -6,9 +6,9 @@
 import {toStudioSchema} from '@sanity-labs/typed-schema'
 import {visionTool} from '@sanity/vision'
 import {defineConfig} from 'sanity'
-import {deskTool} from 'sanity/desk'
+import {structureTool} from 'sanity/structure'
 
-import {human} from './schemas/human'
+import {Human} from './schemas/human'
 
 export default defineConfig({
   name: 'default',
@@ -17,10 +17,10 @@ export default defineConfig({
   projectId: 'ppsg7ml5',
   dataset: 'production',
 
-  plugins: [deskTool(), visionTool()],
+  plugins: [structureTool(), visionTool()],
 
   schema: {
-    types: toStudioSchema(human),
+    types: toStudioSchema(Human),
     //      ^--- this is all you need
   },
 })
