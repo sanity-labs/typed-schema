@@ -197,16 +197,6 @@ test('date, datetime and number array items', () => {
   })
 })
 
-test('a primitive union array item converts to its first member', () => {
-  const Doc = document({
-    _type: literal('doc'),
-    values: array(union([string(), number()])),
-  })
-  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
-    fields: [{name: 'values', type: 'array', of: [{type: 'string'}]}],
-  })
-})
-
 test('never() is left out of fields, array items and unions', () => {
   const Pet = object({_type: literal('pet'), name: string()})
   const Doc = document({

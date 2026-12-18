@@ -1,6 +1,7 @@
 import {expect, test, vi} from 'vitest'
 
 import {array} from '../../../creators/array'
+import {date} from '../../../creators/date'
 import {document} from '../../../creators/document'
 import {literal} from '../../../creators/literal'
 import {number} from '../../../creators/number'
@@ -95,12 +96,60 @@ test('an array of a union of literals has one member that offers the values', ()
   })
 })
 
-test('an array of a union of primitive types still converts to its first member', () => {
+test('an array of a union of primitive types has a member for each', () => {
   const Doc = document({
     _type: literal('doc'),
     values: array(union([number(), string()])),
   })
   expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
-    fields: [{name: 'values', type: 'array', of: [{type: 'number'}]}],
+    fields: [
+      {name: 'values', type: 'array', of: [{type: 'number'}, {type: 'string'}]},
+    ],
   })
+})
+
+test('an array of literals of different types has a member for each type', () => {
+  const Doc = document({
+    _type: literal('doc'),
+    values: array(
+      union([literal('auto'), literal(1), literal('none'), literal(2)]),
+    ),
+  })
+  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
+    fields: [
+      {
+        name: 'values',
+        type: 'array',
+        of: [
+          {type: 'string', options: {list: ['auto', 'none']}},
+          {type: 'number', options: {list: [1, 2]}},
+        ],
+      },
+    ],
+  })
+})
+
+test('literals give way to a type that allows any value of their JSON type', () => {
+  const Doc = document({
+    _type: literal('doc'),
+    values: array(union([literal('auto'), number(), string()])),
+  })
+  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
+    fields: [
+      {name: 'values', type: 'array', of: [{type: 'string'}, {type: 'number'}]},
+    ],
+  })
+})
+
+test('array members stored as the same JSON type keep the first, with a warning', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const Doc = document({
+    _type: literal('doc'),
+    values: array(union([date(), string()])),
+  })
+  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
+    fields: [{name: 'values', type: 'array', of: [{type: 'date'}]}],
+  })
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
 })

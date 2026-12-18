@@ -26,6 +26,7 @@ import {
   type AssetSchema,
   type BlockSchema,
   type DocumentSchema,
+  type LiteralSchema,
   type NumberConstraints,
   type ObjectArraySchema,
   type ObjectLikeSchema,
@@ -386,17 +387,7 @@ function convertItemType(
     return blockToStudioSchema(schema, context)
   }
   if (isPrimitiveUnionSchema(schema)) {
-    const literalUnion = literalUnionType(schema, undefined)
-    if (literalUnion) {
-      return literalUnion
-    }
-    // Studio has no array member for a union of primitive types, so the
-    // first member is used
-    const unionType = primitiveUnionMembers(schema)[0]
-    if (!unionType) {
-      throw new Error('Expected union schema to have at least one member type')
-    }
-    return convertItem(unionType, context)
+    return primitiveUnionItems(schema, context)
   }
   if (isReferenceSchema(schema)) {
     return referenceToStudioSchema(schema)
@@ -452,6 +443,46 @@ function convertItemType(
     )
   }
   throw new Error(`Unsupported schema type ${schema.typeName}`)
+}
+
+/** The JSON type of a primitive value, which Studio picks an array member by */
+function jsonTypeOf(schema: Schema) {
+  if (isLiteralSchema(schema)) return typeof schema.value
+  if (isNumberSchema(schema) || isBooleanSchema(schema)) return schema.typeName
+  return 'string'
+}
+
+/**
+ * The members of an array of a primitive union, one per JSON type: Studio
+ * tells primitive array items apart by their JSON type alone. Literals become
+ * a member that offers their values, unless the union also has a type that
+ * allows any value of their JSON type.
+ */
+function primitiveUnionItems(
+  schema: PrimitiveUnionSchema,
+  context: Context,
+): sanity.ArrayOfType[] {
+  const byJsonType = new Map<string, Schema[]>()
+  for (const member of primitiveUnionMembers(schema)) {
+    const type = jsonTypeOf(member)
+    byJsonType.set(type, [...(byJsonType.get(type) ?? []), member])
+  }
+  return [...byJsonType].flatMap(([type, members]) => {
+    const [first, ...rest] = members.filter(member => !isLiteralSchema(member))
+    if (!first) {
+      return {
+        type,
+        options: {list: (members as LiteralSchema[]).map(({value}) => value)},
+      }
+    }
+    if (rest.length > 0) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `Studio cannot tell array items of the types ${[first, ...rest].map(member => member.typeName).join(', ')} apart, as all are stored as ${type}. Only ${first.typeName} is kept.`,
+      )
+    }
+    return [convertItem(first, context)].flat()
+  })
 }
 
 function convertField(
