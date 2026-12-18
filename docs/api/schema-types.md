@@ -37,7 +37,7 @@ A schema is a plain object with these properties:
 
 Every creator except `optional()` and `never()` takes [annotations](/api/annotations) as its last argument. `number()` and its aliases take them in the same object as the constraints.
 
-`parse` leaves fields the schema does not declare out of the parsed value, and does not report them as issues. An `optional()` field set to `null` fails to parse, since `null` is not `undefined`.
+`parse` leaves fields the schema does not declare out of the parsed value, and does not report them as issues. An `optional()` field set to `null` parses as missing: the field is left out of the parsed value, as GROQ returns `null` for a field a document doesn't have.
 
 ## `string()` {#string}
 
@@ -527,7 +527,7 @@ optional(schema: Schema): OptionalSchema
 ```
 
 - **Inferred type:** The type of `schema`, or `undefined`. In an object, the field is an optional property
-- **Parsing:** `undefined` or a missing field, or a value `schema` accepts. `null` is not accepted
+- **Parsing:** `undefined`, `null` or a missing field, or a value `schema` accepts. `null` parses as `undefined`
 - **Properties:** `type`, the inner schema
 
 `optional()` takes no annotations; annotate the inner schema. [`required()`](/api/transforms#modifiers) removes it. An array element can't be optional.

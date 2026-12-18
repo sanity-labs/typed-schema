@@ -503,8 +503,9 @@ function parseOptional<T extends Schema>(
   schema: OptionalSchema<T>,
   input: unknown,
 ): InternalResult<T | undefined> {
-  return input === undefined
-    ? {ok: true, value: input}
+  // GROQ returns null for a field that doesn't exist: treat it as missing
+  return input === undefined || input === null
+    ? {ok: true, value: undefined}
     : parseInternal(schema.type, input)
 }
 
