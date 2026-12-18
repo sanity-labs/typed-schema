@@ -138,7 +138,8 @@ export function isPrimitiveSchema(schema: Schema): schema is PrimitiveSchema {
     isBooleanSchema(schema) ||
     isNumberSchema(schema) ||
     isDateSchema(schema) ||
-    isDateTimeSchema(schema)
+    isDateTimeSchema(schema) ||
+    isEnumSchema(schema)
   )
 }
 
