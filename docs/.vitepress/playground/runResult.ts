@@ -1,5 +1,6 @@
 import {type ErrorCode, type Path} from '@sanity-labs/typed-schema'
 
+import {type FormModel} from './formModel'
 import {type Lifecycle} from './lifecycle'
 
 export interface RunRequest {
@@ -14,10 +15,26 @@ export interface RunError {
   message: string
 }
 
+/** The Form tab's form, or why it could not be built */
+export type FormResult =
+  | {status: 'ok'; model: FormModel}
+  | {status: 'error'; message: string}
+
+/** The Studio tab's code, or why there is none */
+export type StudioResult =
+  | {status: 'ok'; code: string}
+  | {status: 'not-document'}
+  | {status: 'error'; message: string}
+
 export type RunResult =
-  | {status: 'ok'; value: string}
-  | {status: 'fail'; errors: RunError[]}
-  | {status: 'invalid-json'; message: string}
+  | {status: 'ok'; value: string; form: FormResult; studio: StudioResult}
+  | {
+      status: 'fail'
+      errors: RunError[]
+      form: FormResult
+      studio: StudioResult
+    }
+  | {status: 'invalid-json'; message: string; studio: StudioResult}
   | {status: 'no-schema'}
   | {status: 'error'; message: string}
   | {status: 'timeout'}

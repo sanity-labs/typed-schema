@@ -4,10 +4,11 @@ import {
 } from 'lz-string'
 
 import {formatLifecycle, type Lifecycle, parseLifecycle} from './lifecycle'
+import {formatLines} from './lineLinks'
 
 /**
  * What a playground link holds:
- * `/playground?example=event&tab=validate&lifecycle=committed-partial&refSchema=show#code=…&input=…`
+ * `/playground?example=recipe&tab=json&lifecycle=committed-partial&refSchema=show&lines=4-9,12#code=…&input=…`
  *
  * The example, tab, lifecycle and whether the inferred type shows
  * `$refSchema` are query parameters; defaults (the inferred type tab, a
@@ -18,9 +19,11 @@ import {formatLifecycle, type Lifecycle, parseLifecycle} from './lifecycle'
  */
 export interface PlaygroundState {
   example: string | null
-  tab: 'type' | 'input'
+  tab: 'type' | 'input' | 'form' | 'studio'
   lifecycle: Lifecycle
   refSchema: boolean
+  /** Schema lines the link points to, from clicking line numbers */
+  lines: number[]
   code: string | null
   input: string | null
 }
@@ -39,9 +42,10 @@ export function readUrl(
   const input = decode(hash.get('input'))
   return {
     example: params.get('example'),
-    tab: params.get('tab') === 'validate' ? 'input' : 'type',
+    tab: readTab(params.get('tab')),
     lifecycle: parseLifecycle(params.get('lifecycle')),
     refSchema: params.get('refSchema') === 'show',
+    lines: readLines(params.get('lines')),
     code,
     input,
     unreadable:
@@ -63,13 +67,20 @@ export function buildUrl(state: PlaygroundState, current: string): URL {
   const url = new URL(current)
   if (state.example) url.searchParams.set('example', state.example)
   else url.searchParams.delete('example')
-  if (state.tab === 'input') url.searchParams.set('tab', 'validate')
+  if (state.tab === 'input') url.searchParams.set('tab', 'json')
+  else if (state.tab === 'form') url.searchParams.set('tab', 'form')
+  else if (state.tab === 'studio') url.searchParams.set('tab', 'studio')
   else url.searchParams.delete('tab')
   const lifecycle = formatLifecycle(state.lifecycle)
   if (lifecycle) url.searchParams.set('lifecycle', lifecycle)
   else url.searchParams.delete('lifecycle')
   if (state.refSchema) url.searchParams.set('refSchema', 'show')
   else url.searchParams.delete('refSchema')
+  if (state.lines.length) {
+    url.searchParams.set('lines', formatLines(state.lines))
+  } else url.searchParams.delete('lines')
+  // URLSearchParams escapes the commas in `lines`, which a query can keep
+  url.search = url.search.replaceAll('%2C', ',')
 
   const hash = [
     state.code === null
@@ -81,6 +92,34 @@ export function buildUrl(state: PlaygroundState, current: string): URL {
   ].filter(Boolean)
   url.hash = hash.join('&')
   return url
+}
+
+// more is not a link to lines but a mistake, or a way to stall the page
+const MAX_LINES = 10_000
+
+/** `13`, `4-9` or a list of them: `13,22-24,55`. Parts that don't read are left out. */
+function readLines(value: string | null): number[] {
+  const lines = new Set<number>()
+  for (const part of value?.split(',') ?? []) {
+    const match = part.trim().match(/^(\d+)(?:-(\d+))?$/)
+    if (!match) continue
+    const a = Number(match[1])
+    const b = Number(match[2] ?? match[1])
+    const [from, to] = a <= b ? [a, b] : [b, a]
+    for (let line = Math.max(from, 1); line <= to; line++) {
+      if (lines.size >= MAX_LINES) break
+      lines.add(line)
+    }
+  }
+  return [...lines].sort((a, b) => a - b)
+}
+
+function readTab(tab: string | null): PlaygroundState['tab'] {
+  // the JSON tab was called Validate before
+  if (tab === 'json' || tab === 'validate') return 'input'
+  if (tab === 'form') return 'form'
+  if (tab === 'studio') return 'studio'
+  return 'type'
 }
 
 // Not URLSearchParams: it decodes "+" as a space, and "+" is part of

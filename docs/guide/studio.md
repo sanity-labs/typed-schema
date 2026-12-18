@@ -63,6 +63,8 @@ const petForm = s.defineForm(Pet, {
 const types = s.toStudioSchema(Pet, {form: petForm})
 ```
 
+In the [playground](/playground?example=form&tab=form), export a form as `form` and the Form tab shows it, filled in from the JSON.
+
 For what the form has no option for yet, `studio` copies Studio properties onto the definition as they are: `components`, `options`, `validation` (added to the rules from the schema), or a `type` Studio already has, from a plugin for example.
 
 When several documents use the same named object type, `mergeStudioSchemas(...)` joins their results and keeps one copy of it. It throws if two definitions with the same name differ, for example when one use of the type has a form and another doesn't.

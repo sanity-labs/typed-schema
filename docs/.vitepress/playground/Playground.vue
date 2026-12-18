@@ -2,6 +2,7 @@
 import {javascript} from '@codemirror/lang-javascript'
 import {type Diagnostic, linter, lintGutter} from '@codemirror/lint'
 import {
+  Annotation,
   Compartment,
   EditorState,
   type Extension,
@@ -13,12 +14,16 @@ import {formatPath} from '@sanity-labs/typed-schema'
 import {jsonc} from '@shopify/lang-jsonc'
 import {basicSetup} from 'codemirror'
 import * as Comlink from 'comlink'
-import {useData} from 'vitepress'
+import {useData, withBase} from 'vitepress'
 import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue'
 
 import {highlightTypeScript, typescriptExtensions} from './extensions'
-import {formatDocument, formatKeymap} from './format'
-import {locatePath, syntaxErrors} from './hujson'
+import {formatDocument, formatKeymap, formatSource} from './format'
+import {formEditChanges} from './formEdits'
+import {type FormEdit} from './formModel'
+import FormNode from './FormNode.vue'
+import {locatePath, parseInput, syntaxErrors} from './hujson'
+import InfoIcon from './InfoIcon.vue'
 import {
   clamp,
   type PanelLayout,
@@ -34,6 +39,7 @@ import {
   lifecycleDescription,
   PERSISTENCE,
 } from './lifecycle'
+import {lineLinks, linkedLines, setLinkedLines} from './lineLinks'
 import {presets} from './presets'
 import {createRunner, type RunError, type RunResult} from './runResult'
 import {readUrl, writeUrl} from './url'
@@ -41,6 +47,8 @@ import {type PlaygroundWorker} from './worker'
 
 const PATH = '/index.ts'
 const RUN_DELAY_MS = 400
+// after an edit in the Form tab, so fields it shows or hides follow quickly
+const FORM_RUN_DELAY_MS = 50
 const INFER_DELAY_MS = 300
 const URL_DELAY_MS = 300
 
@@ -58,7 +66,7 @@ const selected = ref(
     0,
   ),
 )
-const tab = ref<'type' | 'input'>(initial.tab)
+const tab = ref<'type' | 'input' | 'form' | 'studio'>(initial.tab)
 // Code from a link runs only after the visitor asks for it: validation runs
 // it in a worker on this origin, where it could make requests or read
 // storage
@@ -81,17 +89,54 @@ function setLifecycle(change: Partial<Lifecycle>) {
 // offered when the schema has references
 const refSchema = ref(initial.refSchema)
 const hasRefSchema = ref(false)
-const shareLabel = ref('Share')
+const copyLinkLabel = ref('Copy link')
+const copyStudioLabel = ref('Copy')
 const result = shallowRef<RunResult | null>(null)
+// The JSON input as the Form tab shows it: parsed on every change, so a
+// field being typed in never waits for the run worker
+const inputValue = shallowRef<unknown>(undefined)
+const studioResult = computed(() =>
+  result.value?.status === 'ok' ||
+  result.value?.status === 'fail' ||
+  result.value?.status === 'invalid-json'
+    ? result.value.studio
+    : null,
+)
+// the Studio tab's code, formatted with Prettier
+const studioCode = ref<string | null>(null)
+const studioContainer = ref<HTMLElement>()
+let studioFormatId = 0
+const formResult = computed(() =>
+  result.value?.status === 'ok' || result.value?.status === 'fail'
+    ? result.value.form
+    : null,
+)
+const problemCount = computed(() =>
+  result.value?.status === 'fail' ? result.value.errors.length : 0,
+)
 // Infer<typeof default export>, expanded
 const inferredType = ref<string | null>(null)
 const inferredContainer = ref<HTMLElement>()
 const panes = ref<HTMLElement>()
+const root = ref<HTMLElement>()
+
+// Closes an open help panel or (i) explanation when the visitor clicks
+// outside it
+function closeInfoOnOutsideClick(event: PointerEvent) {
+  const open = root.value?.querySelectorAll<HTMLDetailsElement>(
+    'details.help[open], details.info[open]',
+  )
+  for (const info of open ?? []) {
+    if (!info.contains(event.target as Node)) info.open = false
+  }
+}
 const layout = usePanelLayout()
 
 const theme = new Compartment()
 // tells the JSON editor's parse error linter that new results arrived
 const parseResultsChanged = StateEffect.define<null>()
+// marks changes to the JSON input made in the Form tab
+const fromForm = Annotation.define<boolean>()
 const runner = createRunner()
 let schemaView: EditorView | undefined
 let jsonView: EditorView | undefined
@@ -113,6 +158,7 @@ function syncUrl() {
     tab: tab.value,
     lifecycle: lifecycle.value,
     refSchema: refSchema.value,
+    lines: schemaView ? linkedLines(schemaView.state) : initial.lines,
     code: code === preset.code ? null : code,
     input: input === preset.json ? null : input,
   })
@@ -124,13 +170,13 @@ function scheduleSyncUrl() {
   urlTimer = setTimeout(syncUrl, URL_DELAY_MS)
 }
 
-async function share() {
+async function copyLink() {
   clearTimeout(urlTimer)
   syncUrl()
   const ok = await copyText(window.location.href)
   // when copying is blocked, the link is still in the address bar
-  shareLabel.value = ok ? 'Copied' : 'Copy failed'
-  setTimeout(() => (shareLabel.value = 'Share'), 2000)
+  copyLinkLabel.value = ok ? 'Copied' : 'Copy failed'
+  setTimeout(() => (copyLinkLabel.value = 'Copy link'), 2000)
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -157,8 +203,8 @@ function sharedExtensions(): Extension[] {
 
 function scheduleRun(delay = RUN_DELAY_MS) {
   clearTimeout(runTimer)
-  // validation only runs while the Validate tab is open
-  if (tab.value === 'input' && !awaitingConsent.value) {
+  // the code only runs while the JSON or Form tab is open
+  if (tab.value !== 'type' && !awaitingConsent.value) {
     runTimer = setTimeout(runParse, delay)
   }
 }
@@ -215,6 +261,26 @@ function parseErrorDiagnostics(view: EditorView): Diagnostic[] {
         ]
       : []
   })
+}
+
+function readInput() {
+  const parsed = parseInput(jsonView?.state.doc.toString() ?? '')
+  inputValue.value = parsed.ok ? parsed.value : undefined
+}
+
+function applyFormEdit(edit: FormEdit) {
+  if (!jsonView) return
+  jsonView.dispatch({
+    changes: formEditChanges(jsonView.state.doc.toString(), edit),
+    annotations: fromForm.of(true),
+  })
+}
+
+// Replaces the input with the document as the form's initial values make it
+function newDocument() {
+  const form = formResult.value
+  if (form?.status !== 'ok' || !form.model.initialValue) return
+  applyFormEdit({type: 'set', path: [], value: form.model.initialValue})
 }
 
 function revealError(error: RunError) {
@@ -275,14 +341,9 @@ const isMac =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const formatShortcut = isMac ? '⌘S or ⇧⌥F' : 'Ctrl+S or Shift+Alt+F'
 
-// Formats the schema, and the input when the Validate tab is open
-async function formatAll() {
-  const jobs = []
-  if (schemaView) jobs.push(formatDocument(schemaView, 'typescript'))
-  if (jsonView && tab.value === 'input') {
-    jobs.push(formatDocument(jsonView, 'jsonc'))
-  }
-  await Promise.all(jobs)
+// The JSON editor formats with the same shortcut, but has no button
+async function formatSchema() {
+  if (schemaView) await formatDocument(schemaView, 'typescript')
 }
 
 function replaceDoc(view: EditorView | undefined, text: string) {
@@ -290,6 +351,7 @@ function replaceDoc(view: EditorView | undefined, text: string) {
 }
 
 onMounted(async () => {
+  document.addEventListener('pointerdown', closeInfoOnOutsideClick)
   innerWorker = new Worker(new URL('./worker.ts', import.meta.url), {
     type: 'module',
   })
@@ -308,7 +370,8 @@ onMounted(async () => {
   const runOnChange = EditorView.updateListener.of(update => {
     if (update.docChanged) {
       unreadableLink.value = false
-      scheduleRun()
+      const formEdit = update.transactions.some(tr => tr.annotation(fromForm))
+      scheduleRun(formEdit ? FORM_RUN_DELAY_MS : RUN_DELAY_MS)
       scheduleSyncUrl()
     }
   })
@@ -322,6 +385,7 @@ onMounted(async () => {
         javascript({typescript: true}),
         typescriptExtensions(worker, PATH),
         formatKeymap('typescript'),
+        lineLinks(scheduleSyncUrl),
         runOnChange,
         EditorView.updateListener.of(update => {
           if (update.docChanged) scheduleInfer()
@@ -329,6 +393,20 @@ onMounted(async () => {
       ],
     }),
   })
+  // a link to lines: show them in the middle of the editor
+  if (initial.lines.length) {
+    schemaView.dispatch({
+      effects: [
+        setLinkedLines.of(initial.lines),
+        EditorView.scrollIntoView(
+          schemaView.state.doc.line(
+            Math.min(initial.lines[0]!, schemaView.state.doc.lines),
+          ).from,
+          {y: 'center'},
+        ),
+      ],
+    })
+  }
   jsonView = new EditorView({
     parent: jsonContainer.value,
     state: EditorState.create({
@@ -352,9 +430,13 @@ onMounted(async () => {
             ),
         }),
         runOnChange,
+        EditorView.updateListener.of(update => {
+          if (update.docChanged) readInput()
+        }),
       ],
     }),
   })
+  readInput()
   status.value = 'ready'
   scheduleRun(0)
   scheduleInfer(0)
@@ -378,16 +460,45 @@ watch(
   {flush: 'post'},
 )
 
+watch(studioResult, async studio => {
+  const id = ++studioFormatId
+  if (studio?.status !== 'ok') {
+    studioCode.value = null
+    return
+  }
+  const formatted = await formatSource(studio.code, 'typescript')
+  if (id === studioFormatId) studioCode.value = formatted
+})
+
+watch(
+  [studioCode, studioContainer, isDark],
+  ([code, container]) => {
+    if (code && container && schemaView) {
+      container.replaceChildren(highlightTypeScript(schemaView.state, code))
+    }
+  },
+  {flush: 'post'},
+)
+
+async function copyStudio() {
+  if (!studioCode.value) return
+  const ok = await copyText(studioCode.value)
+  copyStudioLabel.value = ok ? 'Copied' : 'Copy failed'
+  setTimeout(() => (copyStudioLabel.value = 'Copy'), 2000)
+}
+
 watch(selected, index => {
   awaitingConsent.value = false
   unreadableLink.value = false
   const preset = presets[index]
   replaceDoc(schemaView, preset.code)
   replaceDoc(jsonView, preset.json)
+  // line links point into the example that was open
+  schemaView?.dispatch({effects: setLinkedLines.of([])})
 })
 
 watch(tab, current => {
-  if (current === 'input') scheduleRun(0)
+  if (current !== 'type') scheduleRun(0)
 })
 
 watch([selected, tab], syncUrl)
@@ -404,6 +515,7 @@ watch(refSchema, () => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeInfoOnOutsideClick)
   clearTimeout(runTimer)
   clearTimeout(inferTimer)
   clearTimeout(urlTimer)
@@ -415,48 +527,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="playground">
+  <div ref="root" class="playground">
     <div class="toolbar">
-      <label>
+      <label class="example-picker">
         Example
-        <select v-model="selected">
-          <option v-for="(preset, i) in presets" :key="preset.id" :value="i">
-            {{ preset.name }}
-          </option>
-        </select>
+        <span class="select">
+          <select v-model="selected">
+            <option v-for="(preset, i) in presets" :key="preset.id" :value="i">
+              {{ preset.name }}
+            </option>
+          </select>
+        </span>
       </label>
       <button
         type="button"
         class="toolbar-button"
         :disabled="status !== 'ready'"
-        :title="`Format with Prettier (${formatShortcut})`"
-        @click="formatAll"
-      >
-        <!-- json, from @sanity/icons (MIT license) -->
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 25 25"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.2"
-          stroke-linejoin="round"
-        >
-          <path
-            d="M11 5.5H9.5C8.39543 5.5 7.5 6.39543 7.5 7.5V12.5M7.5 12.5H4M7.5 12.5V17.5C7.5 18.6046 8.39543 19.5 9.5 19.5H11M14 5.5H15.5C16.6046 5.5 17.5 6.39543 17.5 7.5V12.5M17.5 12.5H21M17.5 12.5V17.5C17.5 18.6046 16.6046 19.5 15.5 19.5H14"
-          />
-        </svg>
-        Format
-      </button>
-      <button
-        type="button"
-        class="toolbar-button"
-        :disabled="status !== 'ready'"
         title="Copy a link to this playground, including your edits"
-        @click="share"
+        @click="copyLink"
       >
-        <!-- share, from @sanity/icons (MIT license) -->
+        <!-- copy, from @sanity/icons (MIT license) -->
         <svg
           aria-hidden="true"
           viewBox="0 0 25 25"
@@ -467,11 +557,9 @@ onBeforeUnmount(() => {
           stroke-width="1.2"
           stroke-linejoin="round"
         >
-          <path
-            d="M15 10.5H18.5V19.5H6.5L6.5 10.5H10M12.5 16V3.5M9 7L12.5 3.5L16 7"
-          />
+          <path d="M8.5 8.5H5.5V20.5H16.5V16.5M19.5 4.5H8.5V16.5H19.5V4.5Z" />
         </svg>
-        <span aria-live="polite">{{ shareLabel }}</span>
+        <span aria-live="polite">{{ copyLinkLabel }}</span>
       </button>
       <span v-if="unreadableLink" class="status error">
         Part of this link could not be read, so the example is shown instead.
@@ -503,45 +591,33 @@ onBeforeUnmount(() => {
         </summary>
         <div class="help-panel">
           <p>
-            Write a schema and see what TypeScript infers. Hover a name to see
-            its type; type errors show up as you type. TypeScript 6 checks the
-            code in your browser against the package declarations built with
-            this site.
+            Write a schema. TypeScript checks it in your browser as you type.
+            Hover a name to see its type.
           </p>
+          <p>Export the schema as the default export. Then:</p>
+          <ul>
+            <li><strong>Inferred type</strong> shows its type.</li>
+            <li>
+              <strong>Form</strong> shows it as a form. To set the layout,
+              export a <code>defineForm()</code> result as <code>form</code>.
+              The form writes to the JSON.
+            </li>
+            <li>
+              <strong>JSON</strong> checks JSON against it with
+              <code>parse()</code>. The JSON can have comments and trailing
+              commas.
+            </li>
+            <li>
+              <strong>Studio</strong> shows the Studio schema types that
+              <code>toClassicSchema()</code> makes from it and the form.
+            </li>
+          </ul>
           <p>
-            <strong>Inferred type</strong> shows
-            <code>Infer&lt;typeof schema&gt;</code> for the schema you export as
-            the default export. <strong>Validate</strong> runs that schema
-            against JSON input with <code>parse</code> and lists any problems.
-            The input may contain comments and trailing commas.
-          </p>
-          <p>
-            For a document schema, both tabs can apply the two lifecycle
-            transforms: <strong>Partial</strong> (<code>partial()</code>, every
-            field optional) and <strong>Committed</strong>
-            (<code>committed()</code>, system fields required).
-          </p>
-          <p>
-            For a schema with references, <strong>Show $refSchema</strong>
-            switches the inferred type to
-            <code>Parsed&lt;typeof schema&gt;</code>, the type
-            <code>parse</code> returns. Its reference values have a
-            <code>$refSchema</code> key with the schema of the referenced
-            document, which <code>Infer</code> leaves out.
-          </p>
-          <p>
-            <strong>Share</strong> copies a link to the playground. Your code
-            and input are saved in the link, so whoever opens it sees what you
-            see.
-          </p>
-          <p>
-            <strong>Format</strong> formats the code with Prettier, using this
-            repo's formatting options. In an editor, <kbd>Ctrl</kbd>+<kbd
-              >S</kbd
-            >
-            or <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> formats it too
-            (<kbd>⌘</kbd>+<kbd>S</kbd> or <kbd>⇧</kbd>+<kbd>⌥</kbd>+<kbd>F</kbd>
-            on macOS).
+            The URL includes your code and JSON.
+            <strong>Copy link</strong> copies it. To link to lines, click a line
+            number. Shift-click adds a range, and
+            {{ isMac ? '⌘' : 'Ctrl' }}-click adds or removes one line.
+            <strong>Format</strong> formats the code ({{ formatShortcut }}).
           </p>
         </div>
       </details>
@@ -553,7 +629,33 @@ onBeforeUnmount(() => {
       :style="{'--schema-width': `${layout.schemaWidth}%`}"
     >
       <div class="pane">
-        <div class="pane-label">Schema</div>
+        <div class="pane-label">
+          Schema
+          <button
+            type="button"
+            class="pane-action"
+            :disabled="status !== 'ready'"
+            :title="`Format with Prettier (${formatShortcut})`"
+            @click="formatSchema"
+          >
+            <!-- json, from @sanity/icons (MIT license) -->
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 25 25"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M11 5.5H9.5C8.39543 5.5 7.5 6.39543 7.5 7.5V12.5M7.5 12.5H4M7.5 12.5V17.5C7.5 18.6046 8.39543 19.5 9.5 19.5H11M14 5.5H15.5C16.6046 5.5 17.5 6.39543 17.5 7.5V12.5M17.5 12.5H21M17.5 12.5V17.5C17.5 18.6046 16.6046 19.5 15.5 19.5H14"
+              />
+            </svg>
+            Format
+          </button>
+        </div>
         <div ref="schemaContainer" class="editor" />
       </div>
 
@@ -581,6 +683,17 @@ onBeforeUnmount(() => {
             Inferred type
           </button>
           <button
+            id="playground-tab-form"
+            type="button"
+            role="tab"
+            aria-controls="playground-panel-form"
+            :aria-selected="tab === 'form'"
+            :class="{active: tab === 'form'}"
+            @click="tab = 'form'"
+          >
+            Form
+          </button>
+          <button
             id="playground-tab-input"
             type="button"
             role="tab"
@@ -589,11 +702,23 @@ onBeforeUnmount(() => {
             :class="{active: tab === 'input'}"
             @click="tab = 'input'"
           >
-            Validate
+            JSON
+          </button>
+          <button
+            id="playground-tab-studio"
+            type="button"
+            role="tab"
+            aria-controls="playground-panel-studio"
+            :aria-selected="tab === 'studio'"
+            :class="{active: tab === 'studio'}"
+            @click="tab = 'studio'"
+          >
+            Studio
           </button>
         </div>
 
-        <div v-if="isDocument" class="lifecycle-bar">
+        <!-- Studio types are made from the schema as exported -->
+        <div v-if="isDocument && tab !== 'studio'" class="lifecycle-bar">
           <div
             class="lifecycle-options"
             role="radiogroup"
@@ -606,6 +731,7 @@ onBeforeUnmount(() => {
               role="radio"
               :aria-checked="lifecycle.partial === option.partial"
               :class="{active: lifecycle.partial === option.partial}"
+              :title="option.description"
               @click="setLifecycle({partial: option.partial})"
             >
               {{ option.label }}
@@ -623,15 +749,33 @@ onBeforeUnmount(() => {
               role="radio"
               :aria-checked="lifecycle.committed === option.committed"
               :class="{active: lifecycle.committed === option.committed}"
+              :title="option.description"
               @click="setLifecycle({committed: option.committed})"
             >
               {{ option.label }}
             </button>
           </div>
-          <p class="lifecycle-note">
-            <code class="code-badge">{{ lifecycleNote.code }}</code>
-            {{ lifecycleNote.description }}
-          </p>
+          <details class="info info-end">
+            <summary aria-label="What do these options do?">
+              <InfoIcon />
+            </summary>
+            <div class="help-panel info-panel">
+              <p>
+                <code>{{ lifecycleNote.code }}</code
+                >: {{ lifecycleNote.description }}.
+              </p>
+              <p>
+                <strong>Partial</strong> applies <code>partial()</code>. Every
+                field except <code>_type</code> is optional, at every level.
+              </p>
+              <p>
+                <strong>Committed</strong> applies <code>committed()</code>.
+                <code>_id</code>, <code>_rev</code>, <code>_createdAt</code> and
+                <code>_updatedAt</code> are required.
+              </p>
+              <p>The selected options apply in every tab.</p>
+            </div>
+          </details>
         </div>
 
         <div
@@ -641,13 +785,39 @@ onBeforeUnmount(() => {
           role="tabpanel"
           aria-labelledby="playground-tab-type"
         >
-          <label v-if="hasRefSchema" class="ref-schema-toggle">
-            <input v-model="refSchema" type="checkbox" />
-            Show <code>$refSchema</code>
+          <div v-if="hasRefSchema" class="ref-schema-bar">
+            <label class="ref-schema-toggle">
+              <input v-model="refSchema" type="checkbox" />
+              Show <code>$refSchema</code>
+            </label>
+            <details class="info">
+              <summary aria-label="What is $refSchema?">
+                <InfoIcon />
+              </summary>
+              <div class="help-panel info-panel">
+                <p>
+                  <a :href="withBase('/guide/parsing#parse')"
+                    ><code>parse()</code></a
+                  >
+                  adds a <code>$refSchema</code> key to each reference value.
+                  The key holds the schema of the document that the reference
+                  points to.
+                </p>
+                <p>
+                  The key is non-enumerable. It is omitted when the value is
+                  serialized to JSON, so it is not stored with your data.
+                </p>
+                <p>
+                  Select the box to show the key in the type. The type is then
+                  the type of a value that <code>parse()</code> returns. Clear
+                  the box to show the type of the stored data.
+                </p>
+              </div>
+            </details>
             <code class="code-badge ref-schema-type"
               >{{ refSchema ? 'Parsed' : 'Infer' }}&lt;typeof schema&gt;</code
             >
-          </label>
+          </div>
           <pre
             v-if="inferredType"
             ref="inferredContainer"
@@ -734,6 +904,164 @@ onBeforeUnmount(() => {
             </p>
           </div>
         </div>
+
+        <div
+          v-show="tab === 'studio'"
+          id="playground-panel-studio"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="playground-tab-studio"
+        >
+          <div v-if="awaitingConsent" class="consent studio-message">
+            <p>
+              This link includes schema code. Showing its Studio types runs that
+              code in your browser, so it waits until you choose to run it.
+            </p>
+            <button
+              type="button"
+              class="toolbar-button"
+              :disabled="status !== 'ready'"
+              @click="runSharedCode"
+            >
+              Run the code
+            </button>
+          </div>
+          <template v-else-if="studioResult?.status === 'ok'">
+            <div class="studio-bar">
+              <span>
+                For <code>defineConfig({schema: {types}})</code> in
+                <code>sanity.config.ts</code>
+              </span>
+              <button
+                type="button"
+                class="toolbar-button"
+                :disabled="!studioCode"
+                @click="copyStudio"
+              >
+                <span aria-live="polite">{{ copyStudioLabel }}</span>
+              </button>
+            </div>
+            <pre
+              v-if="studioCode"
+              ref="studioContainer"
+              class="inferred-code"
+            />
+            <p v-else class="empty">Formatting…</p>
+          </template>
+          <p v-else-if="studioResult?.status === 'not-document'" class="empty">
+            Studio types are made from a document. Export a
+            <code>document()</code> as the default export.
+          </p>
+          <p
+            v-else-if="studioResult?.status === 'error'"
+            class="empty studio-error"
+          >
+            <code>toClassicSchema()</code> threw an error:
+            {{ studioResult.message }}
+          </p>
+          <p v-else-if="!result" class="empty">Checking…</p>
+          <p v-else-if="result.status === 'no-schema'" class="empty">
+            Export a document schema as the default export to see its Studio
+            types, for example <code>export default Pet</code>.
+          </p>
+          <p v-else-if="result.status === 'error'" class="empty studio-error">
+            The schema code threw an error: {{ result.message }}
+          </p>
+          <p v-else-if="result.status === 'timeout'" class="empty studio-error">
+            Stopped after 2 seconds. Check the schema code for an infinite loop.
+          </p>
+        </div>
+
+        <div
+          v-show="tab === 'form'"
+          id="playground-panel-form"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="playground-tab-form"
+        >
+          <div class="form-panel">
+            <div v-if="awaitingConsent" class="consent">
+              <p>
+                This link includes schema code. Showing the form runs that code
+                in your browser, so it waits until you choose to run it.
+              </p>
+              <button
+                type="button"
+                class="toolbar-button"
+                :disabled="status !== 'ready'"
+                @click="runSharedCode"
+              >
+                Run the code
+              </button>
+            </div>
+            <p v-else-if="!result" class="muted">Checking…</p>
+            <template v-else-if="formResult?.status === 'ok'">
+              <div class="form-header">
+                <div v-if="formResult.model.preview" class="form-preview">
+                  <strong>{{
+                    formResult.model.preview.title || 'Untitled'
+                  }}</strong>
+                  <span v-if="formResult.model.preview.subtitle" class="muted">
+                    {{ formResult.model.preview.subtitle }}
+                  </span>
+                </div>
+                <span v-if="problemCount === 0" class="ok">Valid</span>
+                <button
+                  v-else
+                  type="button"
+                  class="fail problems-link"
+                  title="Show the problems in the JSON tab"
+                  @click="tab = 'input'"
+                >
+                  {{ problemCount }}
+                  {{ problemCount === 1 ? 'problem' : 'problems' }}
+                </button>
+                <button
+                  v-if="formResult.model.initialValue"
+                  type="button"
+                  class="toolbar-button new-document"
+                  title="Replace the input with a new document, made from the form's initial values"
+                  @click="newDocument"
+                >
+                  New document
+                </button>
+              </div>
+              <p v-if="formResult.model.otherIssues > 0" class="muted">
+                {{ formResult.model.otherIssues }}
+                {{
+                  formResult.model.otherIssues === 1
+                    ? 'problem is'
+                    : 'problems are'
+                }}
+                not at a field the form shows. See the JSON tab.
+              </p>
+              <FormNode
+                :node="formResult.model.root"
+                :value="inputValue"
+                bare
+                @edit="applyFormEdit"
+              />
+            </template>
+            <p v-else-if="formResult?.status === 'error'" class="fail">
+              The form could not be built: {{ formResult.message }}
+            </p>
+            <p v-else-if="result.status === 'invalid-json'" class="fail">
+              The input is not valid JSON: {{ result.message }}. Fix it in the
+              JSON tab to edit it here.
+            </p>
+            <p v-else-if="result.status === 'no-schema'" class="muted">
+              Export a schema as the default export to see it as a form, for
+              example <code>export default Pet</code>.
+            </p>
+            <p v-else-if="result.status === 'error'" class="fail">
+              The schema code threw an error: {{ result.message }}
+            </p>
+            <p v-else-if="result.status === 'timeout'" class="fail">
+              Stopped after 2 seconds. Check the schema code for an infinite
+              loop.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -754,27 +1082,63 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 20px;
-  padding: 8px 12px;
+  gap: 10px 24px;
+  padding: 12px 20px;
   border-bottom: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg-soft);
   font-size: 14px;
 }
 
-.toolbar select {
-  margin-left: 8px;
-  padding: 2px 6px;
+.example-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* the browser's own arrow sits too close to the edge, so draw one */
+.select {
+  position: relative;
+  display: inline-flex;
+}
+
+.select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--vp-c-text-2);
+  border-bottom: 1.5px solid var(--vp-c-text-2);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select select {
+  appearance: none;
+  padding: 4px 34px 4px 10px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 4px;
   background: var(--vp-c-bg);
   color: var(--vp-c-text-1);
+  font: inherit;
+  cursor: pointer;
+}
+
+.select select:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.select select:focus-visible {
+  border-color: var(--vp-c-brand-1);
+  outline: none;
 }
 
 .toolbar-button {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 1px 10px 1px 6px;
+  padding: 4px 12px 4px 8px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 4px;
   background: var(--vp-c-bg);
@@ -822,7 +1186,7 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 10;
   width: min(420px, calc(100vw - 48px));
-  padding: 12px 14px;
+  padding: 16px 18px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   background: var(--vp-c-bg-elv);
@@ -831,8 +1195,13 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 
-.help-panel p + p {
+.help-panel > * + * {
   margin-top: 8px;
+}
+
+.help-panel ul {
+  padding-left: 20px;
+  list-style: disc;
 }
 
 .status.error {
@@ -912,7 +1281,13 @@ onBeforeUnmount(() => {
 }
 
 .pane-label {
-  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  /* as tall as the tabs beside it */
+  height: 36px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--vp-c-divider);
   color: var(--vp-c-text-2);
   font-size: 12px;
@@ -921,15 +1296,40 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
 }
 
+.pane-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -2px -6px -2px 0;
+  padding: 0 6px 0 4px;
+  border-radius: 4px;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 22px;
+  text-transform: none;
+}
+
+.pane-action:hover:not(:disabled) {
+  color: var(--vp-c-brand-1);
+}
+
+.pane-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .tabs {
   display: flex;
   flex: none;
+  padding: 0 4px;
   border-bottom: 1px solid var(--vp-c-divider);
 }
 
 .tabs button {
   margin-bottom: -1px;
-  padding: 4px 12px;
+  padding: 8px 16px;
   border-bottom: 2px solid transparent;
   color: var(--vp-c-text-2);
   font-size: 12px;
@@ -952,8 +1352,8 @@ onBeforeUnmount(() => {
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  padding: 6px 12px;
+  gap: 8px 16px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg-soft);
 }
@@ -966,7 +1366,7 @@ onBeforeUnmount(() => {
 }
 
 .lifecycle-options button {
-  padding: 2px 10px;
+  padding: 3px 12px;
   color: var(--vp-c-text-2);
   font-size: 13px;
 }
@@ -984,13 +1384,6 @@ onBeforeUnmount(() => {
   color: var(--vp-c-brand-1);
 }
 
-.lifecycle-note {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--vp-c-text-2);
-  font-size: 13px;
-}
-
 .tab-panel {
   display: flex;
   flex: 1;
@@ -998,15 +1391,60 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.ref-schema-toggle {
+.ref-schema-bar {
   display: flex;
   flex: none;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 10px 20px;
   border-bottom: 1px solid var(--vp-c-divider);
   font-size: 13px;
+}
+
+.ref-schema-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
+}
+
+.info {
+  position: relative;
+  display: flex;
+}
+
+.info summary {
+  display: flex;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.info summary::-webkit-details-marker {
+  display: none;
+}
+
+.info summary:hover,
+.info[open] summary {
+  color: var(--vp-c-text-1);
+}
+
+/* opens below the icon, to the right, like the help panel opens to the left */
+.info-panel {
+  top: calc(100% + 6px);
+  right: auto;
+  left: -8px;
+  width: min(380px, calc(100vw - 48px));
+}
+
+/* at the end of its bar: opens to the left, so it stays in the playground */
+.info-end {
+  margin-left: auto;
+}
+
+.info-end .info-panel {
+  right: -8px;
+  left: auto;
 }
 
 .ref-schema-type {
@@ -1029,7 +1467,7 @@ onBeforeUnmount(() => {
 
 .empty {
   margin: 0;
-  padding: 12px;
+  padding: 16px 20px;
   color: var(--vp-c-text-2);
   font-size: 14px;
 }
@@ -1058,6 +1496,18 @@ onBeforeUnmount(() => {
 .editor :deep(.cm-editor) {
   height: 100%;
   font-size: 14px;
+}
+
+.editor :deep(.cm-content) {
+  padding: 10px 0;
+}
+
+.editor :deep(.cm-linked-line) {
+  background: var(--vp-c-brand-soft);
+}
+
+.editor :deep(.cm-lineNumbers .cm-gutterElement) {
+  cursor: pointer;
 }
 
 .editor :deep(.cm-scroller) {
@@ -1098,7 +1548,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 8px 12px;
+  padding: 14px 20px;
   overflow: auto;
   overscroll-behavior: contain;
   font-family: var(--vp-font-family-mono);
@@ -1110,7 +1560,7 @@ onBeforeUnmount(() => {
 .result {
   flex: none;
   overflow: auto;
-  padding: 12px;
+  padding: 16px 20px;
   font-size: 14px;
 }
 
@@ -1179,5 +1629,85 @@ onBeforeUnmount(() => {
 .errors .muted {
   font-family: var(--vp-font-family-mono);
   font-size: 12px;
+}
+
+.studio-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+}
+
+.studio-bar .toolbar-button {
+  margin-left: auto;
+  padding: 2px 12px;
+}
+
+.studio-message {
+  padding: 16px 20px;
+}
+
+.studio-error {
+  color: var(--vp-c-danger-1);
+}
+
+.form-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px 20px 32px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+
+.form-panel > p {
+  margin: 0;
+}
+
+.form-panel .muted {
+  color: var(--vp-c-text-2);
+}
+
+.form-panel .ok {
+  color: var(--vp-c-success-1);
+  font-weight: 600;
+}
+
+.form-panel .fail {
+  color: var(--vp-c-danger-1);
+  font-weight: 600;
+}
+
+.form-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.form-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+}
+
+.problems-link:hover {
+  text-decoration: underline;
+}
+
+.new-document {
+  padding: 1px 10px;
 }
 </style>

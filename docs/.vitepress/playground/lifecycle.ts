@@ -8,13 +8,30 @@ export interface Lifecycle {
 }
 
 export const COMPLETENESS = [
-  {partial: false, label: 'Complete'},
-  {partial: true, label: 'Partial'},
+  {
+    partial: false,
+    label: 'Complete',
+    description: 'Fields that are not optional() are required',
+  },
+  {
+    partial: true,
+    label: 'Partial',
+    description: 'partial(): every field except _type is optional',
+  },
 ] as const
 
 export const PERSISTENCE = [
-  {committed: false, label: 'Not committed'},
-  {committed: true, label: 'Committed'},
+  {
+    committed: false,
+    label: 'Not committed',
+    description: '_id, _rev, _createdAt and _updatedAt are optional',
+  },
+  {
+    committed: true,
+    label: 'Committed',
+    description:
+      'committed(): _id, _rev, _createdAt and _updatedAt are required',
+  },
 ] as const
 
 /** How the combination is written in code, for a schema named `name` */
