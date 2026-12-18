@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0
+
+### Minor Changes
+
+- [#72](https://github.com/sanity-labs/typed-schema/pull/72) [`189a832`](https://github.com/sanity-labs/typed-schema/commit/189a832f1ad0718188bc5a6f19111b80418eab85) Thanks [@bjoerge](https://github.com/bjoerge)! - `enums()` is renamed to `enum()`. `enums()` still works but is deprecated. Write `s.enum([...])` with a namespace import; `enum` is a reserved word, so a named import has to rename it: `import {enum as enumOf} from '@sanity-labs/typed-schema'`.
+
+- [#70](https://github.com/sanity-labs/typed-schema/pull/70) [`5b1690a`](https://github.com/sanity-labs/typed-schema/commit/5b1690afd0f27874d54755e8632a62b6c2157240) Thanks [@bjoerge](https://github.com/bjoerge)! - `extend()` accepts a `union()` of objects and adds the fields to every member, for example to give all the section types of a page builder an `anchor` field. The members keep their `_type` literals. A union with a `reference()`, `block()`, `image()` or `file()` member cannot be extended, and `_type` cannot be replaced on a union.
+
+- [#73](https://github.com/sanity-labs/typed-schema/pull/73) [`30cc61d`](https://github.com/sanity-labs/typed-schema/commit/30cc61dff22968875d44d488159c2612b977ab9d) Thanks [@bjoerge](https://github.com/bjoerge)! - Add `defineForm()`, which says how a schema is presented in Studio: titles, groups, fieldsets, previews, initial values, hidden and read-only fields. Pass it to `toStudioSchema(schema, {form})`. `mergeStudioSchemas()` joins the types of several documents. `toStudioSchema()` now marks fields as required unless they are `optional()`, turns `number()` constraints into validation rules, converts `geopoint()`, and emits every object with a `_type` literal as a named type instead of inline.
+
+- [#76](https://github.com/sanity-labs/typed-schema/pull/76) [`05accd5`](https://github.com/sanity-labs/typed-schema/commit/05accd536c296fc92877a782dd283d2053fd1d43) Thanks [@bjoerge](https://github.com/bjoerge)! - Requires Sanity Studio 7 and Node.js 22.21 or later. `toStudioSchema()` now returns Studio 7 schema types, which Studio 6 does not accept; upgrade the Studio to 7 before upgrading this package.
+
+- [#75](https://github.com/sanity-labs/typed-schema/pull/75) [`71b4230`](https://github.com/sanity-labs/typed-schema/commit/71b4230a1f0fc58090cf2c112debbb4d3d09f052) Thanks [@bjoerge](https://github.com/bjoerge)! - `toClassicSchema()` is renamed to `toStudioSchema()`, and `ToClassicSchemaOptions` to `ToStudioSchemaOptions`. The old names still work but are deprecated; replace them with the new ones.
+
+### Patch Changes
+
+- [#75](https://github.com/sanity-labs/typed-schema/pull/75) [`71b4230`](https://github.com/sanity-labs/typed-schema/commit/71b4230a1f0fc58090cf2c112debbb4d3d09f052) Thanks [@bjoerge](https://github.com/bjoerge)! - `toStudioSchema()` converts arrays of `date()` instead of throwing.
+
+- [#77](https://github.com/sanity-labs/typed-schema/pull/77) [`0f71b96`](https://github.com/sanity-labs/typed-schema/commit/0f71b96f1a202308e3a8cfc23f680c1dbbb17c63) Thanks [@bjoerge](https://github.com/bjoerge)! - `toStudioSchema()` now converts a field that is a `union()` of literals to a string or number field that lists the literal values, instead of leaving the field out. A field that is a `union()` of primitive types, such as `union([string(), number()])`, has no Studio field type: it is still left out, but now with a warning. An array of a primitive `union()` gets a member for each type instead of only the first, and literals become a member that lists their values. Blocks keep their `style`, `list`, `decorator` and `annotation` options as Studio `styles`, `lists` and `marks`, and the span is no longer listed as an inline type. A block without `annotation` gets no annotations, where Studio would add a link annotation that the schema does not allow.
+
 ## 0.7.0
 
 ### Minor Changes
