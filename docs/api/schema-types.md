@@ -124,7 +124,7 @@ enum(values: string[] | {[name: string]: string | number}, annotations?): EnumSc
 - **Parsing:** One of the values. Anything else is `INVALID_ENUM_VALUE`
 - **Properties:** `enum`, the values as an object. An array of values is stored as an object that maps each value to itself
 
-With an object, the values are the object's values, not its keys. An `enum()` can't be an array element or a union member; use a [union](#union) of literals there.
+With an object, the values are the object's values, not its keys. An `enum()` can be an [array](#array) element and a member of a [union](#union) of primitives.
 
 `enum` is a reserved word in JavaScript, so a named import has to rename it: `import {enum as enumOf} from '@sanity-labs/typed-schema'`. With a namespace import, `s.enum()` works as is. `enums()` is a deprecated alias of `enum()`.
 
@@ -137,6 +137,10 @@ type Status = s.Infer<typeof Status>
 
 const Priority = s.enum({Low: 1, High: 2})
 type Priority = s.Infer<typeof Priority>
+//   ^?
+
+const Diets = s.array(s.enum(['vegan', 'vegetarian', 'glutenFree']))
+type Diets = s.Infer<typeof Diets>
 //   ^?
 ```
 
@@ -240,7 +244,7 @@ primitiveArray(element, annotations?): PrimitiveArraySchema
 `array()` picks the kind of array from the element:
 
 - Objects, references, images, files, blocks and unions of these make an `objectArray`. Sanity requires a `_key` on every object in an array, so `array()` adds `_key` to the element schema. `parse` reports an element without a `_key` as `ARRAY_ELEMENT_NOT_KEYED_OBJECT`, with the element's index as the path. Issues inside an element have a `{_key, index}` path segment.
-- Strings, numbers, booleans, dates, literals and unions of these make a `primitiveArray`, without keys. Issues inside an element have the index as their path segment.
+- Strings, numbers, booleans, dates, literals, enums and unions of these make a `primitiveArray`, without keys. Issues inside an element have the index as their path segment.
 
 `objectArray()` and `primitiveArray()` each accept only their own kind of element. Use them in [custom creators](/guide/custom-creators) that need one kind.
 
@@ -293,11 +297,11 @@ union(members: Schema[], annotations?): ObjectUnionSchema | DocumentUnionSchema 
 
 All the members must be of one kind, which decides the kind of union:
 
-| Members                                                    | `typeName`       | Parsing                                                                                                                                      |
-| ---------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Strings, numbers, booleans, dates, date-times and literals | `primitiveUnion` | The first member that accepts the value. If none does, `INVALID_PRIMITIVE_UNION` followed by each member's issue                             |
-| Typed objects, references, images, files and blocks        | `union`          | The member whose `_type` literal equals the value's `_type`. A value without a `_type`, or with one no member has, is `INVALID_OBJECT_UNION` |
-| Documents, and `lazy()` documents                          | `documentUnion`  | As for typed objects                                                                                                                         |
+| Members                                                           | `typeName`       | Parsing                                                                                                                                      |
+| ----------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strings, numbers, booleans, dates, date-times, literals and enums | `primitiveUnion` | The first member that accepts the value. If none does, `INVALID_PRIMITIVE_UNION` followed by each member's issue                             |
+| Typed objects, references, images, files and blocks               | `union`          | The member whose `_type` literal equals the value's `_type`. A value without a `_type`, or with one no member has, is `INVALID_OBJECT_UNION` |
+| Documents, and `lazy()` documents                                 | `documentUnion`  | As for typed objects                                                                                                                         |
 
 A union of documents is the target of a [reference](#reference) to several document types. It can also parse a value that can be one of several documents, such as a query result: `parse(union([Author, Book]), doc)`. It can't be an array element.
 

@@ -260,9 +260,60 @@ test('throws on a reference to a document without a `_type` literal', () => {
 test('throws on an unsupported array item type', () => {
   const Doc = document({
     _type: literal('doc'),
-    statuses: array(enumOf(['a', 'b']) as any),
+    statuses: array(optional(string()) as any),
   })
-  expect(() => toStudioSchema(Doc)).toThrow('Unsupported schema type enum')
+  expect(() => toStudioSchema(Doc)).toThrow('Unsupported schema type optional')
+})
+
+test('enum array items and enum members of primitive unions', () => {
+  const Doc = document({
+    _type: literal('doc'),
+    statuses: array(enumOf(['draft', 'published'])),
+    priorities: array(enumOf({Low: 1, High: 2})),
+    sizes: array(union([enumOf(['small', 'large']), number()])),
+  })
+  expect(toStudioSchema(Doc)[0]).toMatchObject({
+    fields: [
+      {
+        name: 'statuses',
+        type: 'array',
+        of: [
+          {
+            type: 'string',
+            options: {
+              list: [
+                {title: 'draft', value: 'draft'},
+                {title: 'published', value: 'published'},
+              ],
+            },
+          },
+        ],
+      },
+      {
+        name: 'priorities',
+        type: 'array',
+        of: [
+          {
+            type: 'number',
+            options: {
+              list: [
+                {title: 'Low', value: 1},
+                {title: 'High', value: 2},
+              ],
+            },
+          },
+        ],
+      },
+      {
+        name: 'sizes',
+        type: 'array',
+        of: [
+          {type: 'string', options: {list: ['small', 'large']}},
+          {type: 'number'},
+        ],
+      },
+    ],
+  })
 })
 
 test('a lazy union of documents in an array throws', () => {

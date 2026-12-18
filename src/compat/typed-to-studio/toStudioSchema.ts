@@ -22,10 +22,12 @@ import {
   isReferenceSchema,
   isStringSchema,
 } from '../../asserters'
+import {literal} from '../../creators/literal'
 import {
   type AssetSchema,
   type BlockSchema,
   type DocumentSchema,
+  type EnumSchema,
   type LiteralSchema,
   type NumberConstraints,
   type ObjectArraySchema,
@@ -67,13 +69,16 @@ function isGeopointSchema(schema: Schema) {
 }
 
 /**
- * The members of a primitive union, with nested unions flattened and `never()`
- * left out
+ * The members of a primitive union, with nested unions flattened, `never()`
+ * left out and each `enum()` replaced by a literal per value
  */
 function primitiveUnionMembers(schema: PrimitiveUnionSchema): Schema[] {
   return schema.union.flatMap(lazyMember => {
     const member = getLazySchema(lazyMember)
     if (isNeverSchema(member)) return []
+    if (isEnumSchema(member)) {
+      return Object.values(member.enum).map(value => literal(value))
+    }
     return isPrimitiveUnionSchema(member)
       ? primitiveUnionMembers(member)
       : [member]
@@ -428,6 +433,9 @@ function convertItemType(
       type: schema.typeName,
     }
   }
+  if (isEnumSchema(schema)) {
+    return enumToStudioSchema(schema)
+  }
   if (isDateTimeSchema(schema)) {
     return {type: 'datetime'}
   }
@@ -483,6 +491,41 @@ function primitiveUnionItems(
     }
     return [convertItem(first, context)].flat()
   })
+}
+
+/**
+ * An `enum()` as a Studio string or number type with `options.list`. A form
+ * definition, given for a field, can title or hide values, add a choice with
+ * no value and set the layout.
+ */
+function enumToStudioSchema(schema: EnumSchema, def?: Def) {
+  const valueTypes = new Set(
+    Object.values(schema.enum).map(value => typeof value),
+  )
+  if (valueTypes.size > 1) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "Multiple types in enum is not backwards compatible, falling back to 'string' type.",
+    )
+  }
+
+  const type = valueTypes.size === 1 ? [...valueTypes][0]! : 'string'
+
+  return {
+    type,
+    options: {
+      list: [
+        ...(def?.none ? [{title: def.none.title, value: undefined}] : []),
+        ...Object.entries(schema.enum)
+          .filter(([key]) => !def?.types?.[key]?.hidden)
+          .map(([key, value]) => ({
+            title: def?.types?.[key]?.title ?? key,
+            value,
+          })),
+      ],
+      ...(def?.layout !== undefined && {layout: def.layout}),
+    },
+  }
 }
 
 function convertField(
@@ -596,34 +639,7 @@ function convertFieldType(
     }
   }
   if (isEnumSchema(schema)) {
-    const valueTypes = new Set(
-      Object.values(schema.enum).map(value => typeof value),
-    )
-    if (valueTypes.size > 1) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        "Multiple types in enum is not backwards compatible, falling back to 'string' type.",
-      )
-    }
-
-    const type = valueTypes.size === 1 ? [...valueTypes][0] : 'string'
-
-    return {
-      name: fieldName,
-      type: type!,
-      options: {
-        list: [
-          ...(def?.none ? [{title: def.none.title, value: undefined}] : []),
-          ...Object.entries(schema.enum)
-            .filter(([key]) => !def?.types?.[key]?.hidden)
-            .map(([key, value]) => ({
-              title: def?.types?.[key]?.title ?? key,
-              value,
-            })),
-        ],
-        ...(def?.layout !== undefined && {layout: def.layout}),
-      },
-    }
+    return {name: fieldName, ...enumToStudioSchema(schema, def)}
   }
 
   return []

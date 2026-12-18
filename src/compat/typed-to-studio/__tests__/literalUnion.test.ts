@@ -3,6 +3,7 @@ import {expect, test, vi} from 'vitest'
 import {array} from '../../../creators/array'
 import {date} from '../../../creators/date'
 import {document} from '../../../creators/document'
+import {enum as enumOf} from '../../../creators/enum'
 import {literal} from '../../../creators/literal'
 import {number} from '../../../creators/number'
 import {optional} from '../../../creators/optional'
@@ -21,6 +22,24 @@ test('a union of literals field offers the literal values', () => {
   expect(withoutValidation(toStudioSchema(Notice))[0]).toMatchObject({
     fields: [
       {name: 'tone', type: 'string', options: {list: ['info', 'warning']}},
+      {name: 'priority', type: 'number', options: {list: [1, 2, 3]}},
+    ],
+  })
+})
+
+test('a union of enums and literals field offers all the values', () => {
+  const Notice = document({
+    _type: literal('notice'),
+    tone: union([enumOf(['info', 'warning']), literal('error')]),
+    priority: union([enumOf({Low: 1, High: 2}), literal(3)]),
+  })
+  expect(withoutValidation(toStudioSchema(Notice))[0]).toMatchObject({
+    fields: [
+      {
+        name: 'tone',
+        type: 'string',
+        options: {list: ['info', 'warning', 'error']},
+      },
       {name: 'priority', type: 'number', options: {list: [1, 2, 3]}},
     ],
   })

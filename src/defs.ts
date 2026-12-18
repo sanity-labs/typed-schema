@@ -191,6 +191,7 @@ export type PrimitiveSchema =
   | DateSchema
   | DateTimeSchema
   | LiteralSchema
+  | EnumSchema
 
 export interface NeverSchema extends Schema<never> {
   typeName: 'never'
