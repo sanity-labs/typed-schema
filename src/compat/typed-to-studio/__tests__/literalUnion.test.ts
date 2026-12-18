@@ -69,6 +69,33 @@ test('a union of literals of different types falls back to string', () => {
   warn.mockRestore()
 })
 
+test('a field that is a union of primitive types is left out, with a warning', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const Doc = document({
+    _type: literal('doc'),
+    title: string(),
+    value: union([number(), string()]),
+  })
+  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
+    fields: [{name: 'title', type: 'string'}],
+  })
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('The field "value" is left out'),
+  )
+  warn.mockRestore()
+})
+
+test('a field that is a union of primitive types can take a type Studio already has', () => {
+  const Doc = document({
+    _type: literal('doc'),
+    value: union([number(), string()]),
+  })
+  const form = defineForm(Doc, {fields: {value: {studio: {type: 'amount'}}}})
+  expect(withoutValidation(toStudioSchema(Doc, {form}))[0]).toMatchObject({
+    fields: [{name: 'value', type: 'amount'}],
+  })
+})
+
 test('nested unions of literals are flattened', () => {
   const Size = union([literal('s'), literal('m')])
   const Doc = document({

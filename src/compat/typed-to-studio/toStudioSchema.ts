@@ -567,7 +567,17 @@ function convertFieldType(
   }
   if (isPrimitiveUnionSchema(schema)) {
     const literalUnion = literalUnionType(schema, def)
-    return literalUnion ? {name: fieldName, ...literalUnion} : []
+    if (literalUnion) {
+      return {name: fieldName, ...literalUnion}
+    }
+    const typeNames = primitiveUnionMembers(schema)
+      .map(member => member.typeName)
+      .join(', ')
+    // eslint-disable-next-line no-console
+    console.warn(
+      `The field "${fieldName}" is left out: a Studio field cannot be a union of ${typeNames}. Use a union of literals, or a type Studio already has with \`studio: {type}\` in the form.`,
+    )
+    return []
   }
   if (isObjectArraySchema(schema) || isPrimitiveArraySchema(schema)) {
     return {
