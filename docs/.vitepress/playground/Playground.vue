@@ -927,7 +927,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <template v-else-if="studioResult?.status === 'ok'">
-            <div class="studio-bar">
+            <div class="panel-bar">
               <span>
                 For <code>defineConfig({schema: {types}})</code> in
                 <code>sanity.config.ts</code>
@@ -979,6 +979,21 @@ onBeforeUnmount(() => {
           role="tabpanel"
           aria-labelledby="playground-tab-form"
         >
+          <div
+            v-if="!awaitingConsent && formResult?.status === 'ok'"
+            class="panel-bar"
+          >
+            <span>Editing the form changes the JSON</span>
+            <button
+              v-if="formResult.model.initialValue"
+              type="button"
+              class="toolbar-button"
+              title="Replace the JSON with a new document, made from the form's initial values"
+              @click="newDocument"
+            >
+              New document
+            </button>
+          </div>
           <div class="form-panel">
             <div v-if="awaitingConsent" class="consent">
               <p>
@@ -995,38 +1010,58 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <p v-else-if="!result" class="muted">Checking…</p>
-            <template v-else-if="formResult?.status === 'ok'">
+            <div v-else-if="formResult?.status === 'ok'" class="form-card">
               <div class="form-header">
-                <div v-if="formResult.model.preview" class="form-preview">
-                  <strong>{{
-                    formResult.model.preview.title || 'Untitled'
-                  }}</strong>
-                  <span v-if="formResult.model.preview.subtitle" class="muted">
-                    {{ formResult.model.preview.subtitle }}
+                <div
+                  v-if="formResult.model.preview"
+                  class="form-preview"
+                  title="The document's preview, from the form's preview"
+                >
+                  <span class="preview-media" aria-hidden="true">
+                    <!-- document, from @sanity/icons (MIT license) -->
+                    <svg
+                      viewBox="0 0 25 25"
+                      width="21"
+                      height="21"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M11.5 4.5V9.5H6.5" />
+                      <path d="M18.5 20.5H6.5V9.5L11.5 4.5H18.5V20.5Z" />
+                    </svg>
+                  </span>
+                  <span class="preview-text">
+                    <span class="preview-title">{{
+                      formResult.model.preview.title || 'Untitled'
+                    }}</span>
+                    <span
+                      v-if="formResult.model.preview.subtitle"
+                      class="preview-subtitle"
+                    >
+                      {{ formResult.model.preview.subtitle }}
+                    </span>
                   </span>
                 </div>
-                <span v-if="problemCount === 0" class="ok">Valid</span>
-                <button
-                  v-else
-                  type="button"
-                  class="fail problems-link"
-                  title="Show the problems in the JSON tab"
-                  @click="tab = 'input'"
-                >
-                  {{ problemCount }}
-                  {{ problemCount === 1 ? 'problem' : 'problems' }}
-                </button>
-                <button
-                  v-if="formResult.model.initialValue"
-                  type="button"
-                  class="toolbar-button new-document"
-                  title="Replace the input with a new document, made from the form's initial values"
-                  @click="newDocument"
-                >
-                  New document
-                </button>
+                <span class="form-status">
+                  <span v-if="problemCount === 0" class="ok">Valid</span>
+                  <button
+                    v-else
+                    type="button"
+                    class="fail problems-link"
+                    title="Show the problems in the JSON tab"
+                    @click="tab = 'input'"
+                  >
+                    {{ problemCount }}
+                    {{ problemCount === 1 ? 'problem' : 'problems' }}
+                  </button>
+                </span>
               </div>
-              <p v-if="formResult.model.otherIssues > 0" class="muted">
+              <p
+                v-if="formResult.model.otherIssues > 0"
+                class="muted form-note"
+              >
                 {{ formResult.model.otherIssues }}
                 {{
                   formResult.model.otherIssues === 1
@@ -1041,7 +1076,7 @@ onBeforeUnmount(() => {
                 bare
                 @edit="applyFormEdit"
               />
-            </template>
+            </div>
             <p v-else-if="formResult?.status === 'error'" class="fail">
               The form could not be built: {{ formResult.message }}
             </p>
@@ -1631,7 +1666,8 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.studio-bar {
+/* a bar at the top of a tab, with its actions on the right */
+.panel-bar {
   display: flex;
   flex: none;
   align-items: center;
@@ -1642,7 +1678,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
-.studio-bar .toolbar-button {
+.panel-bar .toolbar-button {
   margin-left: auto;
   padding: 2px 12px;
 }
@@ -1659,6 +1695,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
+  background: var(--vp-c-bg-alt);
   gap: 16px;
   min-height: 0;
   padding: 20px 20px 32px;
@@ -1685,29 +1722,80 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+/* the form on a raised card, so it stands out from the panel */
+.form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-elv);
+  box-shadow: var(--vp-shadow-2);
+}
+
 .form-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--vp-c-divider);
 }
 
+.form-status {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* like a document in a Studio list: an icon, the title and the subtitle */
 .form-preview {
   display: flex;
-  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.preview-media {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 33px;
+  height: 33px;
+  border-radius: 4px;
+  background: var(--vp-c-default-soft);
+  color: var(--vp-c-text-2);
+}
+
+.preview-text {
+  display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background: var(--vp-c-bg-soft);
+  line-height: 1.35;
+}
+
+.preview-title,
+.preview-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-title {
+  font-weight: 600;
+}
+
+.preview-subtitle {
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+}
+
+.form-note {
+  font-size: 13px;
 }
 
 .problems-link:hover {
   text-decoration: underline;
-}
-
-.new-document {
-  padding: 1px 10px;
 }
 </style>
