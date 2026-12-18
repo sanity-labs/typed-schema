@@ -109,7 +109,7 @@ function buildForm(
 function buildStudio(schema: typedSchema.Schema, form: unknown): StudioResult {
   if (!isDocumentSchema(schema)) return {status: 'not-document'}
   try {
-    const types = typedSchema.toClassicSchema(
+    const types = typedSchema.toStudioSchema(
       schema,
       typeof form === 'object' && form !== null ? {form} : {},
     )

@@ -609,7 +609,7 @@ onBeforeUnmount(() => {
             </li>
             <li>
               <strong>Studio</strong> shows the Studio schema types that
-              <code>toClassicSchema()</code> makes from it and the form.
+              <code>toStudioSchema()</code> makes from it and the form.
             </li>
           </ul>
           <p>
@@ -761,8 +761,8 @@ onBeforeUnmount(() => {
             </summary>
             <div class="help-panel info-panel">
               <p>
-                <code>{{ lifecycleNote.code }}</code
-                >: {{ lifecycleNote.description }}.
+                <code>{{ lifecycleNote.code }}</code>:
+                {{ lifecycleNote.description }}.
               </p>
               <p>
                 <strong>Partial</strong> applies <code>partial()</code>. Every
@@ -956,7 +956,7 @@ onBeforeUnmount(() => {
             v-else-if="studioResult?.status === 'error'"
             class="empty studio-error"
           >
-            <code>toClassicSchema()</code> threw an error:
+            <code>toStudioSchema()</code> threw an error:
             {{ studioResult.message }}
           </p>
           <p v-else-if="!result" class="empty">Checking…</p>

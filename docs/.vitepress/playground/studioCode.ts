@@ -1,5 +1,5 @@
 /**
- * Writes the classic Studio schema types that `toClassicSchema()` returns as
+ * Writes the Studio schema types that `toStudioSchema()` returns as
  * a module, for the Studio tab. Runs in the run worker, where the functions
  * in the types (callbacks from the form, validation rules) still exist.
  *
@@ -7,7 +7,7 @@
  */
 export function studioCode(types: unknown[]): string {
   return [
-    '// The classic Studio schema types that toClassicSchema() returns.',
+    '// The Studio schema types that toStudioSchema() returns.',
     '// In sanity.config.ts: defineConfig({..., schema: {types}})',
     `export const types = ${print(types)}`,
     '',
@@ -42,7 +42,7 @@ const CHAIN = Symbol('chain')
 type Call = {method: string; args: unknown[]}
 
 /**
- * Validation from `toClassicSchema()` is a closure, so its source says little
+ * Validation from `toStudioSchema()` is a closure, so its source says little
  * (`constrain(isRequired ? rule.required() : rule, constraints)`). It is
  * called with a stand-in for Studio's `Rule` that records the methods called
  * on it, and written out as those calls: `(rule) => rule.required().min(0)`.

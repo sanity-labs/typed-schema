@@ -20,14 +20,14 @@ function syntaxErrors(code: string) {
 }
 
 test('writes the types as a module that parses', () => {
-  const code = studioCode(s.toClassicSchema(Pet))
+  const code = studioCode(s.toStudioSchema(Pet))
   expect(syntaxErrors(code)).toEqual([])
   expect(code).toContain('export const types = [')
   expect(code).toContain('name: "pet"')
 })
 
 test('writes validation as the rule calls it makes', () => {
-  const code = studioCode(s.toClassicSchema(Pet))
+  const code = studioCode(s.toStudioSchema(Pet))
   expect(code).toContain('validation: (rule) => rule.required()')
   expect(code).toContain('validation: (rule) => rule.min(0)')
 })
@@ -39,7 +39,7 @@ test('writes callbacks from the form as their source', () => {
       name: {studio: {validation: (rule: any) => rule.max(40)}},
     },
   })
-  const code = studioCode(s.toClassicSchema(Pet, {form}))
+  const code = studioCode(s.toStudioSchema(Pet, {form}))
   expect(syntaxErrors(code)).toEqual([])
   expect(code).toContain('hidden: ({ parent }) => !parent?.chipped')
   expect(code).toContain(
