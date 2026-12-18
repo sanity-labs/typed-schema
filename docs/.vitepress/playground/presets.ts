@@ -2,7 +2,7 @@ export interface Preset {
   /** Used in links: /playground?example=<id>. Keep it stable. */
   id: string
   name: string
-  /** Every preset default-exports a schema: its type is shown, and input is validated against it */
+  /** Every preset default-exports a schema: its type is shown, and the JSON is validated against it */
   code: string
   /** Sample input for the input panel */
   json: string
@@ -10,64 +10,63 @@ export interface Preset {
 
 export const presets: Preset[] = [
   {
-    id: 'event',
-    name: 'Event',
+    id: 'recipe',
+    name: 'Recipe',
     code: `import * as s from '@sanity-labs/typed-schema'
 
 const Slug = s.object({_type: s.literal('slug'), current: s.string()})
 
-const Artist = s.document({_type: s.literal('artist'), name: s.string()})
+const Chef = s.document({_type: s.literal('chef'), name: s.string()})
 
-const Venue = s.document({
-  _type: s.literal('venue'),
+const Cuisine = s.document({
+  _type: s.literal('cuisine'),
   name: s.string(),
-  city: s.optional(s.string()),
-  country: s.optional(s.string()),
+  region: s.optional(s.string()),
 })
 
-const Event = s.document({
-  _type: s.literal('event'),
+const Recipe = s.document({
+  _type: s.literal('recipe'),
   name: s.string(),
   slug: Slug,
-  eventType: s.enum(['in-person', 'virtual']),
-  date: s.dateTime(),
-  // minutes before the start time
-  doorsOpen: s.optional(s.number({min: 0})),
-  venue: s.optional(s.reference(Venue)),
-  headline: s.optional(s.reference(Artist)),
+  difficulty: s.enum(['easy', 'medium', 'hard']),
+  publishedAt: s.dateTime(),
+  // in minutes
+  prepTime: s.optional(s.number({min: 0})),
+  cuisine: s.optional(s.reference(Cuisine)),
+  chef: s.optional(s.reference(Chef)),
   image: s.optional(s.image()),
-  details: s.optional(s.array(s.block({}))),
-  tickets: s.optional(s.string()),
+  instructions: s.optional(s.array(s.block({}))),
+  source: s.optional(s.string()),
 })
 
-export type Event = s.Infer<typeof Event>
+export type Recipe = s.Infer<typeof Recipe>
 
 // The default export's inferred type is shown on the right, and the
-// Validate tab checks input against it
-export default Event
+// JSON tab checks the JSON against it
+export default Recipe
 `,
     json: `{
   "_id": "a1d9c5e2-6f1b-4c3e-9a7d-3b2f8e4c1d05",
-  "_type": "event",
-  "name": "Midnight Echoes",
-  "slug": {"_type": "slug", "current": "midnight-echoes"},
-  "eventType": "hybrid",
-  "date": "2026-11-21 20:00",
-  "doorsOpen": -30,
-  "venue": {"_type": "reference", "_ref": "venue-oslo-spektrum"},
-  "headline": {"_type": "reference", "_ref": "artist-aurora"},
-  "details": [
+  "_type": "recipe",
+  "name": "Berry crumble",
+  "slug": {"_type": "slug", "current": "berry-crumble"},
+  "difficulty": "expert",
+  "publishedAt": "2026-11-21 20:00",
+  "prepTime": -30,
+  "cuisine": {"_type": "reference", "_ref": "cuisine-nordic"},
+  "chef": {"_type": "reference", "_ref": "chef-ada"},
+  "instructions": [
     {
       "_type": "block",
-      "_key": "d1",
+      "_key": "i1",
       "style": "normal",
       "markDefs": [],
       "children": [
-        {"_type": "span", "_key": "s1", "text": "An evening of ambient pop.", "marks": []}
+        {"_type": "span", "_key": "s1", "text": "Toast the oats, then fold in the berries.", "marks": []}
       ]
     }
   ],
-  "tickets": "https://example.com/tickets/midnight-echoes"
+  "source": "https://example.com/recipes/berry-crumble"
 }
 `,
   },
@@ -201,7 +200,7 @@ export default Person
 
 // Each schema below is a type error. Hover the red squiggles to see why.
 // They are wrapped in a function that never runs: some of them also
-// throw at runtime, which would stop the input from being validated.
+// throw at runtime, which would stop the JSON from being validated.
 function invalidSchemas() {
   // Arrays of arrays are not allowed
   const Matrix = s.array(s.array(s.number()))
@@ -285,7 +284,7 @@ if (result.ok) {
 
 export type CommittedAuthor = s.Infer<s.Committed<typeof Author>>
 
-// Set Persistence to Committed on the right to validate the input as
+// Set Persistence to Committed on the right to validate the JSON as
 // committed(Author)
 export default Author
 `,
@@ -328,7 +327,7 @@ function revision(fromApi: CommittedAuthor) {
 export type Author = s.Infer<typeof Author>
 
 // Use Complete/Partial and Not committed/Committed on the right to see each
-// combination. The Validate tab checks the input against the selected one:
+// combination. The JSON tab checks the JSON against the selected one:
 // this document from the drafts perspective is committed but incomplete.
 export default Author
 `,
@@ -338,6 +337,81 @@ export default Author
   "_createdAt": "2025-04-25T15:03:54Z",
   "_rev": "DOcXr0KgQH6faBzvMdKRNc",
   "_updatedAt": "2025-05-02T20:44:48Z"
+}
+`,
+  },
+  {
+    id: 'form',
+    name: 'Form',
+    code: `import * as s from '@sanity-labs/typed-schema'
+
+const Pet = s.document({
+  _type: s.literal('pet'),
+  name: s.string(),
+  species: s.enum(['cat', 'dog', 'rabbit']),
+  notes: s.optional(s.string()),
+  owner: s.object({name: s.string(), phone: s.optional(s.string())}),
+  chipped: s.boolean(),
+  chipId: s.optional(s.string()),
+  vaccinations: s.optional(
+    s.array(
+      s.object({
+        _type: s.literal('vaccination'),
+        vaccine: s.string(),
+        date: s.date(),
+      }),
+    ),
+  ),
+})
+
+export type Pet = s.Infer<typeof Pet>
+
+// How the pet is presented in a form. The form is checked against the
+// schema: field names, option types and initial values must match.
+// Export it as \`form\` and open the Form tab to fill it in, or the Studio
+// tab to see it as Studio schema types.
+export const form = s.defineForm(Pet, {
+  groups: [
+    {name: 'about', title: 'About', default: true},
+    {name: 'health', title: 'Health'},
+  ],
+  fieldsets: [{name: 'contact', title: 'Contact', collapsible: true}],
+  preview: {select: {title: 'name', subtitle: 'species'}},
+  fields: {
+    name: {group: 'about'},
+    species: {group: 'about', layout: 'radio', initialValue: 'cat'},
+    notes: {group: 'about', multiline: true},
+    owner: {
+      group: 'about',
+      fieldset: 'contact',
+      fields: {phone: {title: 'Phone number'}},
+    },
+    chipped: {group: 'health', initialValue: false},
+    // \`parent\` is the pet as far as it is filled in
+    chipId: {group: 'health', hidden: ({parent}) => !parent?.chipped},
+    vaccinations: {group: 'health'},
+  },
+})
+
+// Mistakes are type errors. Hover the red squiggles to see why.
+// Not a field of Pet
+s.defineForm(Pet, {fields: {breed: {title: 'Breed'}}})
+
+// Not one of the species
+s.defineForm(Pet, {fields: {species: {initialValue: 'hamster'}}})
+
+export default Pet
+`,
+    json: `{
+  "_type": "pet",
+  "name": "Mittens",
+  "species": "cat",
+  "owner": {"name": "Ada"},
+  "chipped": true,
+  "chipId": "985112003456789",
+  "vaccinations": [
+    {"_type": "vaccination", "_key": "v1", "vaccine": "Rabies", "date": "2026-03-02"}
+  ]
 }
 `,
   },

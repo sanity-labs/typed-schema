@@ -5,13 +5,14 @@ import {presets} from './presets'
 import {runCode} from './runCode'
 
 // What each preset's input gives with the default lifecycle. Some show a
-// failing input on purpose: the event has three problems, and the lifecycles
+// failing input on purpose: the recipe has three problems, and the lifecycles
 // draft has no name until Partial is selected
 const EXPECTED_STATUS: Record<string, 'ok' | 'fail'> = {
   'api-response': 'ok',
   'blog-post': 'ok',
   constraints: 'ok',
-  event: 'fail',
+  recipe: 'fail',
+  form: 'ok',
   lifecycles: 'fail',
   person: 'ok',
   'portable-text': 'ok',
@@ -36,6 +37,18 @@ describe('presets', () => {
         committed: false,
       })
       expect(result.status).toBe(EXPECTED_STATUS[id])
+      // every example can be shown in the Form tab
+      expect(
+        result.status === 'ok' || result.status === 'fail'
+          ? result.form.status
+          : undefined,
+      ).toBe('ok')
+      // and every document example in the Studio tab
+      expect(
+        result.status === 'ok' || result.status === 'fail'
+          ? result.studio.status
+          : undefined,
+      ).toBe(id === 'portable-text' ? 'not-document' : 'ok')
     },
   )
 

@@ -14,27 +14,13 @@ export type Parser = 'typescript' | 'jsonc'
  * linter already points at the syntax error.
  */
 export async function formatDocument(view: EditorView, parser: Parser) {
-  const [prettier, estree, language] = await Promise.all([
-    import('prettier/standalone'),
-    import('prettier/plugins/estree'),
-    parser === 'typescript'
-      ? import('prettier/plugins/typescript')
-      : import('prettier/plugins/babel'),
-  ])
   const source = view.state.doc.toString()
-  let result: {formatted: string; cursorOffset: number}
-  try {
-    result = await prettier.formatWithCursor(source, {
-      ...__FORMAT_OPTIONS__,
-      // trailing commas are allowed in the input, but keep it plain JSON
-      ...(parser === 'jsonc' ? {trailingComma: 'none'} : {}),
-      parser,
-      plugins: [estree, language],
-      cursorOffset: view.state.selection.main.head,
-    })
-  } catch {
-    return
-  }
+  const result = await formatWithCursor(
+    source,
+    parser,
+    view.state.selection.main.head,
+  )
+  if (!result) return
   // skip if nothing changed, or if the user kept typing meanwhile
   if (result.formatted === source || view.state.doc.toString() !== source) {
     return
@@ -49,6 +35,44 @@ export async function formatDocument(view: EditorView, parser: Parser) {
     },
     scrollIntoView: true,
   })
+}
+
+/**
+ * Formats code with Prettier and the repo's options. Returns the code as it
+ * is when it does not parse.
+ */
+export async function formatSource(
+  source: string,
+  parser: Parser,
+): Promise<string> {
+  const result = await formatWithCursor(source, parser, 0)
+  return result?.formatted ?? source
+}
+
+async function formatWithCursor(
+  source: string,
+  parser: Parser,
+  cursorOffset: number,
+): Promise<{formatted: string; cursorOffset: number} | null> {
+  const [prettier, estree, language] = await Promise.all([
+    import('prettier/standalone'),
+    import('prettier/plugins/estree'),
+    parser === 'typescript'
+      ? import('prettier/plugins/typescript')
+      : import('prettier/plugins/babel'),
+  ])
+  try {
+    return await prettier.formatWithCursor(source, {
+      ...__FORMAT_OPTIONS__,
+      // trailing commas are allowed in the input, but keep it plain JSON
+      ...(parser === 'jsonc' ? {trailingComma: 'none'} : {}),
+      parser,
+      plugins: [estree, language],
+      cursorOffset,
+    })
+  } catch {
+    return null
+  }
 }
 
 /**
