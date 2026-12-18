@@ -116,5 +116,9 @@ export * from './loader/createReferenceLoader'
 // Content helpers
 export * from './content-utils/getInstanceName'
 
+// Forms
+export * from './form/defineForm'
+export type * from './form/types'
+
 // Classic (Studio) schema interop
 export * from './compat/typed-to-classic'

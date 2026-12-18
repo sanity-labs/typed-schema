@@ -1,7 +1,6 @@
 import {configDefaults, defineConfig} from 'vitest/config'
 
-// experiments/ has its own tests; keep them out of the package suite
-const EXCLUDE = ['.tmp/**', 'experiments/**']
+const EXCLUDE = ['.tmp/**']
 
 export default defineConfig({
   // the docs tests import the package by name; resolve it to src/ through the

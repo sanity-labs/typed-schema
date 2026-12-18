@@ -8,19 +8,16 @@ const config: KnipConfig = {
   },
   workspaces: {
     '.': {
-      // examples/{ts,content-migration} and experiments/ are loose
-      // scratch folders without their own package.json, so they resolve
+      // examples/{ts,content-migration} are loose scratch folders without their own package.json, so they resolve
       // against the root dependencies
       entry: [
         'taze.config.ts',
         'scripts/*.js',
-        'experiments/**/*.ts',
         'examples/{ts,content-migration}/**/*.{ts,tsx}',
       ],
       project: [
         'src/**/*.ts',
         'scripts/*.js',
-        'experiments/**/*.ts',
         'examples/{ts,content-migration}/**/*.{ts,tsx}',
       ],
     },

@@ -7,6 +7,7 @@ import {object} from '../../../creators/object'
 import {optional} from '../../../creators/optional'
 import {string} from '../../../creators/string'
 import {toClassicSchema} from '../toClassicSchema'
+import {withoutValidation} from './withoutValidation'
 
 const Pet = document(
   {
@@ -23,7 +24,7 @@ const Pet = document(
 )
 
 test('maps title, description, deprecated and readOnly to classic fields', () => {
-  expect(toClassicSchema(Pet)).toEqual([
+  expect(withoutValidation(toClassicSchema(Pet))).toEqual([
     {
       type: 'document',
       name: 'pet',

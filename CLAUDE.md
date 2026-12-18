@@ -16,7 +16,7 @@ pnpm vitest run src/__tests__/union.parse.test.ts   # single test file
 pnpm vitest run -t "name"                           # single test by name
 pnpm typecheck            # tsc on src (TypeScript 7)
 pnpm typecheck:ts6        # tsc on src with TypeScript 6, the oldest supported version
-pnpm typecheck:examples   # tsc on examples/{ts,content-migration} and experiments/
+pnpm typecheck:examples   # tsc on examples/{ts,content-migration}
 pnpm lint / lint:fix      # oxlint (config: oxlint.config.ts)
 pnpm format / format:check # oxfmt (config: oxfmt.config.ts)
 pnpm knip                 # unused files/deps/exports (config: knip.ts)
@@ -54,13 +54,14 @@ The central idea: every schema type is a plain object carrying `typeName` plus a
 - `src/lifecycle.ts` models document lifecycle shapes as type transforms over document schemas: `committed()`/`Committed<T>` make the fields the Content Lake assigns on commit (`_id`, `_rev`, `_createdAt`, `_updatedAt`) required; `partial()` is `deepPartial` restricted to documents (deep, because a half-edited document is partial at every level); published/draft/version are perspectives, not shapes.
 - `src/utils/*` are schema transformers (`extend`, `pick`, `omit`, `rename`, `deepPartial`, `deepRequired`, `shallowPartial`, `shallowRequired`): each returns a _new_ schema object and its types mirror the runtime change, so adding a utility means writing both a type and a function.
 - `src/creators/lazy.ts` + `src/helpers/getLazySchema.ts` enable recursive/circular types via thunks resolved at parse time; resolutions are cached in a `WeakMap` keyed by the lazy node so schema objects stay serializable.
-- `src/compat/typed-to-classic/` converts a typed schema to classic Sanity Studio `defineType` schema objects. `examples/compat-studio` consumes this to run a real Studio.
+- `src/form/` is the form vocabulary: `defineForm(schema, form)` says how a schema is presented in Studio (titles, groups, fieldsets, previews, hidden/readonly, initial values), checked against the schema by `FormDef<S>`. It does nothing at runtime; `toClassicSchema` reads it.
+- `src/compat/typed-to-classic/` converts a typed schema, and optionally its form, to classic Sanity Studio `defineType` schema objects; `mergeClassicSchemas` joins the results for several documents. `examples/compat-studio` consumes this to run a real Studio.
 - `src/loader/*`: `createLoader(fetchImpl)` is client-agnostic; given a `(id, fieldSelection) => Promise<unknown>` it returns typed `loadDocument`/`loadReference` helpers that parse what comes back against the schema.
-- `src/compat/typed-to-classic/` is a proof of concept (drops referenced types, required-ness and block metadata); treat its output as a starting point.
+- `src/compat/typed-to-classic/` does not emit the document types a reference points to, and drops block metadata; treat its output as a starting point.
 
 `docs/` is the documentation site: a private workspace package built with VitePress and deployed to GitHub Pages by `.github/workflows/docs.yml`. Code blocks marked `ts twoslash` are type-checked against `src/` at build time (TypeScript 6, since Twoslash needs the JS compiler API that TypeScript 7 lacks), so an example that stops compiling fails `pnpm docs:build`. `docs/.vitepress/playground/` is the in-browser playground: CodeMirror plus a TypeScript worker fed the package's `dist/index.d.ts`, examples in `presets.ts` (each default-exports a schema), and validation run in a separate worker.
 
-`examples/ts`, `examples/content-migration` and `experiments/` are loose folders without their own `package.json`; they are typechecked (`typecheck:examples`) but not built, and vitest excludes `experiments/`. `experiments/form/` is the experimental form-definition sketch that used to ship from the package.
+`examples/ts` and `examples/content-migration` are loose folders without their own `package.json`; they are typechecked (`typecheck:examples`) but not built.
 
 ## Conventions
 

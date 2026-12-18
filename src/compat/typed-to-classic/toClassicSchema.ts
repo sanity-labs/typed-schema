@@ -26,6 +26,7 @@ import {
   type AssetSchema,
   type BlockSchema,
   type DocumentSchema,
+  type NumberConstraints,
   type ObjectArraySchema,
   type ObjectLikeSchema,
   type ObjectShape,
@@ -33,6 +34,7 @@ import {
   type ReferenceSchema,
   type Schema,
 } from '../../defs'
+import {type FormDef} from '../../form/types'
 import {
   type GetAnnotationsOptions,
   getAnnotations,
@@ -40,14 +42,34 @@ import {
 import {getLazySchema} from '../../helpers/getLazySchema'
 import {listReferenceTargets} from '../../helpers/referenceTargets'
 
-export type ToClassicSchemaOptions = GetAnnotationsOptions
+export type ToClassicSchemaOptions<S extends Schema = Schema> =
+  GetAnnotationsOptions & {
+    /** How the document is presented, from `defineForm()` */
+    form?: FormDef<S>
+  }
+
+/**
+ * A form definition as the converter reads it. `defineForm()` has checked it
+ * against the schema, so here it is only looked up by key.
+ */
+type Def = {readonly [key: string]: any}
+
+function isGeopointSchema(schema: Schema) {
+  if (!isObjectSchema(schema)) return false
+  const typeLiteral = schema.shape._type
+  return (
+    typeLiteral !== undefined &&
+    isLiteralSchema(typeLiteral) &&
+    typeLiteral.value === 'geopoint'
+  )
+}
 
 /**
  * The classic field/type properties a schema's annotations map to
  * @param schema - the schema to read annotations from
  * @param options - which locale to resolve annotation text in
  */
-function classicAnnotations(schema: Schema, options: ToClassicSchemaOptions) {
+function classicAnnotations(schema: Schema, options: GetAnnotationsOptions) {
   const annotations = getAnnotations(schema, options)
   if (!annotations) {
     return {}
@@ -64,6 +86,116 @@ function classicAnnotations(schema: Schema, options: ToClassicSchemaOptions) {
   }
 }
 
+/** The classic properties the form options shared by all types map to */
+function classicFormOptions(def: Def | undefined) {
+  if (!def) {
+    return {}
+  }
+  return {
+    ...(def.title !== undefined && {title: def.title}),
+    ...(def.description !== undefined && {description: def.description}),
+    ...(def.readonly !== undefined && {readOnly: def.readonly}),
+    ...(def.hidden !== undefined && {hidden: def.hidden}),
+    ...(def.group !== undefined && {group: def.group}),
+    ...(def.fieldset !== undefined && {fieldset: def.fieldset}),
+    ...(def.initialValue !== undefined && {initialValue: def.initialValue}),
+  }
+}
+
+/** The classic properties the form options of objects and documents map to */
+function classicObjectFormOptions(def: Def | undefined) {
+  if (!def) {
+    return {}
+  }
+  return {
+    ...(def.groups !== undefined && {groups: def.groups}),
+    ...(def.fieldsets !== undefined && {
+      fieldsets: (def.fieldsets as Def[]).map(
+        ({collapsible, collapsed, columns, ...fieldset}) => ({
+          ...fieldset,
+          ...((collapsible ?? collapsed ?? columns) !== undefined && {
+            options: {collapsible, collapsed, columns},
+          }),
+        }),
+      ),
+    }),
+    ...(def.preview !== undefined && {preview: def.preview}),
+  }
+}
+
+/**
+ * Copies `def.studio` onto a definition. `options` are merged rather than
+ * replaced, and `validation` is left for {@link classicValidation} to combine
+ * with what the schema requires.
+ */
+function withStudioOverrides<T extends object>(
+  definition: T,
+  def: Def | undefined,
+): T {
+  if (!def?.studio) {
+    return definition
+  }
+  const {options, validation: _validation, ...overrides} = def.studio as Def
+  return {
+    ...definition,
+    ...overrides,
+    ...(options !== undefined && {
+      options: {...(definition as Def).options, ...options},
+    }),
+  }
+}
+
+type Rule = any
+
+function constrain(rule: Rule, constraints: NumberConstraints | undefined) {
+  if (!constraints) {
+    return rule
+  }
+  let constrained = rule
+  if (constraints.min !== undefined) {
+    constrained = constrained.min(constraints.min)
+  }
+  if (constraints.max !== undefined) {
+    constrained = constrained.max(constraints.max)
+  }
+  if (constraints.gt !== undefined) {
+    constrained = constrained.greaterThan(constraints.gt)
+  }
+  if (constraints.lt !== undefined) {
+    constrained = constrained.lessThan(constraints.lt)
+  }
+  if (constraints.step === 1) {
+    constrained = constrained.integer()
+  }
+  return constrained
+}
+
+/**
+ * The `validation` of a field: required unless the schema is `optional()`,
+ * within the constraints given to `number()`, and whatever `studio.validation`
+ * adds
+ */
+function classicValidation(lazySchema: Schema, def: Def | undefined) {
+  const schema = getLazySchema(lazySchema)
+  const isRequired = !isOptionalSchema(schema)
+  const type = isOptionalSchema(schema) ? getLazySchema(schema.type) : schema
+  const constraints = isNumberSchema(type) ? type.constraints : undefined
+  const custom = def?.studio?.validation as ((rule: Rule) => Rule) | undefined
+
+  if (!isRequired && !constraints && !custom) {
+    return {}
+  }
+  return {
+    validation: (rule: Rule) => {
+      const fromSchema = constrain(
+        isRequired ? rule.required() : rule,
+        constraints,
+      )
+      return custom ? [fromSchema, custom(rule)].flat() : fromSchema
+    },
+  }
+}
+
 // Untyped objects are keyed by identity. A `lazy()` that builds a new schema
 // each time it resolves never repeats an identity, so past this depth the
 // cycle is reported instead of overflowing the stack.
@@ -71,8 +203,9 @@ const MAX_DEPTH = 100
 
 interface Context {
   /**
-   * Recursive object types, emitted as named top-level types after the
-   * document and referred to by their `_type` name
+   * Objects with a `_type`, emitted as named top-level types after the
+   * document and referred to by their `_type` name. Studio writes `_type`
+   * on a value only when its type has a name.
    */
   hoisted: Map<
     string,
@@ -89,12 +222,12 @@ interface Context {
   converting: Array<{name: string | undefined; schema: ObjectLikeSchema}>
   /** `_type` names of object types found to contain themselves */
   recursive: Set<string>
-  options: ToClassicSchemaOptions
+  options: GetAnnotationsOptions
 }
 
 export function toClassicSchema<S extends DocumentSchema>(
   schema: S,
-  options: ToClassicSchemaOptions = {},
+  options: ToClassicSchemaOptions<S> = {},
 ): classic.SchemaTypeDefinition[] {
   const typeLiteral = schema.shape._type
 
@@ -106,44 +239,86 @@ export function toClassicSchema<S extends DocumentSchema>(
     throw new Error('Expected _type property of schema to be a string literal')
   }
 
+  const {form, ...annotationOptions} = options
+  const def = form as Def | undefined
+
   const context: Context = {
     hoisted: new Map(),
     converting: [],
     recursive: new Set(),
-    options,
+    options: annotationOptions,
   }
-  const document = {
-    type: 'document',
-    name: typeLiteral.value,
-    ...classicAnnotations(schema, options),
-    fields: convertFields(schema.shape, context),
-  }
+  const document = withStudioOverrides(
+    {
+      type: 'document',
+      name: typeLiteral.value,
+      ...classicAnnotations(schema, annotationOptions),
+      ...(def?.title !== undefined && {title: def.title}),
+      ...(def?.description !== undefined && {description: def.description}),
+      ...(def?.liveEdit !== undefined && {liveEdit: def.liveEdit}),
+      ...(def?.readonly !== undefined && {readOnly: def.readonly}),
+      ...classicObjectFormOptions(def),
+      fields: convertFields(schema.shape, context, def?.fields),
+    },
+    def,
+  )
   return [
     document,
     ...[...context.hoisted.values()].map(({definition}) => definition),
   ]
 }
 
-function convertFields(shape: ObjectShape, context: Context) {
-  return Object.entries(shape)
-    .filter(([fieldName]) => !fieldName.startsWith('_'))
-    .flatMap(([fieldName, field]) => convertField(fieldName, field, context))
+function convertFields(shape: ObjectShape, context: Context, defs?: Def) {
+  const names = Object.keys(shape).filter(
+    fieldName => !fieldName.startsWith('_'),
+  )
+  if (defs) {
+    const unknown = Object.keys(defs).filter(
+      fieldName => !names.includes(fieldName),
+    )
+    if (unknown.length > 0) {
+      throw new Error(
+        `The form has fields the schema does not: ${unknown.join(', ')}`,
+      )
+    }
+  }
+  return names.flatMap(fieldName =>
+    convertField(fieldName, shape[fieldName]!, context, defs?.[fieldName]),
+  )
 }
 
 function convertItem(
   lazySchema: Schema,
   context: Context,
+  def?: Def,
 ): classic.ArrayOfType | classic.ArrayOfType[] {
-  const items = convertItemType(lazySchema, context)
+  const items = convertItemType(lazySchema, context, def)
   const annotations = classicAnnotations(lazySchema, context.options)
   return Array.isArray(items)
     ? items.map(item => ({...item, ...annotations}))
     : {...items, ...annotations}
 }
 
+/** The form definition of one member of an array, by its `_type` name */
+function itemDef(
+  schema: ObjectLikeSchema,
+  def: Def | undefined,
+): Def | undefined {
+  if (!def) {
+    return undefined
+  }
+  const typeLiteral = schema.shape._type
+  const typeName =
+    typeLiteral && isLiteralSchema(typeLiteral) ? typeLiteral.value : undefined
+  return typeof typeName === 'string' && def.items?.[typeName] !== undefined
+    ? def.items[typeName]
+    : def.item
+}
+
 function convertItemType(
   lazySchema: Schema,
   context: Context,
+  def?: Def,
 ): classic.ArrayOfType | classic.ArrayOfType[] {
   const schema = getLazySchema(lazySchema)
   if (isDocumentUnionSchema(schema)) {
@@ -155,7 +330,7 @@ function convertItemType(
     return assetToClassicSchema(schema, context) as classic.ArrayOfType
   }
   if (isBlockSchema(schema)) {
-    return blockToClassicSchema(schema, context) as classic.ArrayOfType
+    return blockToClassicSchema(schema, context)
   }
   if (isPrimitiveUnionSchema(schema)) {
     // we don't support this currently in v3, so fallback to the first type
@@ -168,8 +343,18 @@ function convertItemType(
   if (isReferenceSchema(schema)) {
     return referenceToClassicSchema(schema)
   }
+  if (isGeopointSchema(schema)) {
+    return {type: 'geopoint'}
+  }
   if (isObjectLikeSchema(schema)) {
-    return objectToClassicSchema(schema, context) as classic.ArrayOfType
+    const item = itemDef(schema, def)
+    return withStudioOverrides(
+      {
+        ...objectToClassicSchema(schema, context, schema.shape, item),
+        ...classicFormOptions(item),
+      },
+      item,
+    ) as classic.ArrayOfType
   }
   if (isLiteralSchema(schema)) {
     return {
@@ -198,7 +383,9 @@ function convertItemType(
     return []
   }
   if (isObjectUnionSchema(schema)) {
-    return schema.union.flatMap(unionType => convertItem(unionType, context))
+    return schema.union.flatMap(unionType =>
+      convertItem(unionType, context, def),
+    )
   }
   throw new Error(`Unsupported schema type ${schema.typeName}`)
 }
@@ -207,24 +394,28 @@ function convertField(
   fieldName: string,
   lazySchema: Schema,
   context: Context,
+  def?: Def,
 ): classic.FieldDefinition | classic.FieldDefinition[] {
-  const fields = convertFieldType(fieldName, lazySchema, context)
-  const annotations = classicAnnotations(lazySchema, context.options)
-  return Array.isArray(fields)
-    ? fields.map(
-        field => ({...field, ...annotations}) as classic.FieldDefinition,
-      )
-    : ({...fields, ...annotations} as classic.FieldDefinition)
+  const fields = convertFieldType(fieldName, lazySchema, context, def)
+  const properties = {
+    ...classicAnnotations(lazySchema, context.options),
+    ...classicFormOptions(def),
+    ...classicValidation(lazySchema, def),
+  }
+  return [fields]
+    .flat()
+    .map(field => withStudioOverrides({...field, ...properties}, def))
 }
 
 function convertFieldType(
   fieldName: string,
   lazySchema: Schema,
   context: Context,
+  def?: Def,
 ): classic.FieldDefinition | classic.FieldDefinition[] {
   const schema = getLazySchema(lazySchema)
   if (isOptionalSchema(schema)) {
-    return convertFieldType(fieldName, schema.type, context)
+    return convertFieldType(fieldName, schema.type, context, def)
   }
   if (isDocumentUnionSchema(schema)) {
     throw new Error(
@@ -232,8 +423,20 @@ function convertFieldType(
     )
   }
 
+  if (typeof def?.studio?.type === 'string') {
+    // a type Studio already has, from a plugin for example
+    return {name: fieldName, type: def.studio.type}
+  }
+  if (isGeopointSchema(schema)) {
+    return {name: fieldName, type: 'geopoint'}
+  }
   if (isObjectSchema(schema)) {
-    return [{...objectToClassicSchema(schema, context), name: fieldName}]
+    return [
+      {
+        ...objectToClassicSchema(schema, context, schema.shape, def),
+        name: fieldName,
+      },
+    ]
   }
   if (isLiteralSchema(schema)) {
     return [
@@ -258,11 +461,10 @@ function convertFieldType(
   if (isDateSchema(schema)) {
     return {name: fieldName, type: 'date'}
   }
-  if (
-    isStringSchema(schema) ||
-    isBooleanSchema(schema) ||
-    isNumberSchema(schema)
-  ) {
+  if (isStringSchema(schema)) {
+    return {name: fieldName, type: def?.multiline ? 'text' : 'string'}
+  }
+  if (isBooleanSchema(schema) || isNumberSchema(schema)) {
     return {
       name: fieldName,
       type: schema.typeName,
@@ -272,8 +474,17 @@ function convertFieldType(
     return {
       name: fieldName,
       type: 'array',
-      of: [convertItem(schema.element, context)].flat(),
-    } as classic.FieldDefinition<'array'>
+      of: [convertItem(schema.element, context, def)]
+        .flat()
+        .map(item =>
+          isPrimitiveArraySchema(schema) && def?.item
+            ? {...item, ...classicFormOptions(def.item)}
+            : item,
+        ),
+      ...(def?.draggable !== undefined && {
+        options: {sortable: def.draggable},
+      }),
+    }
   }
   if (isEnumSchema(schema)) {
     const valueTypes = new Set(
@@ -292,10 +503,16 @@ function convertFieldType(
       name: fieldName,
       type: type!,
       options: {
-        list: Object.entries(schema.enum).map(([label, value]) => ({
-          title: label,
-          value,
-        })),
+        list: [
+          ...(def?.none ? [{title: def.none.title, value: undefined}] : []),
+          ...Object.entries(schema.enum)
+            .filter(([key]) => !def?.types?.[key]?.hidden)
+            .map(([key, value]) => ({
+              title: def?.types?.[key]?.title ?? key,
+              value,
+            })),
+        ],
+        ...(def?.layout !== undefined && {layout: def.layout}),
       },
     }
   }
@@ -313,6 +530,7 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
   schema: S,
   context: Context,
   shape: ObjectShape = schema.shape,
+  def?: Def,
 ) {
   const typeLiteral = schema.shape._type
 
@@ -320,9 +538,11 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
     typeLiteral && isLiteralSchema(typeLiteral) ? typeLiteral.value : undefined
 
   // Only plain objects can become named top-level types: `image` and `file`
-  // have the built-in type name as their `_type`
+  // have the built-in type name as their `_type`, and so does a block's `span`
   const hoistableName =
-    isObjectSchema(schema) && typeof typeName === 'string'
+    isObjectSchema(schema) &&
+    typeof typeName === 'string' &&
+    typeName !== 'span'
       ? typeName
       : undefined
 
@@ -386,20 +606,18 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
     type: schema.typeName,
     name: typeName,
     ...classicAnnotations(schema, context.options),
-    fields: convertFields(shape, context),
+    ...classicObjectFormOptions(def),
+    fields: convertFields(shape, context, def?.fields),
   }
   context.converting.pop()
 
-  if (hoistableName !== undefined && context.recursive.has(hoistableName)) {
+  if (hoistableName !== undefined) {
     const existing = context.hoisted.get(hoistableName)
     // `array()` and `deepPartial` produce several schema objects for the
     // same type; they are the same type if they convert the same
-    if (
-      existing &&
-      JSON.stringify(existing.definition) !== JSON.stringify(definition)
-    ) {
+    if (existing && !isSameDefinition(existing.definition, definition)) {
       throw new Error(
-        `Cannot convert schema: two different recursive object types have the \`_type\` "${hoistableName}"`,
+        `Cannot convert schema: two different object types have the \`_type\` "${hoistableName}". If it is one type used twice, give both uses the same form`,
       )
     }
     context.hoisted.set(hoistableName, {
@@ -410,6 +628,35 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
   }
   return definition
 }
+/** Functions are compared by their source */
+function isSameDefinition(a: unknown, b: unknown) {
+  const serialize = (definition: unknown) =>
+    JSON.stringify(definition, (_key, value: unknown) =>
+      typeof value === 'function' ? String(value) : value,
+    )
+  return serialize(a) === serialize(b)
+}
+
+/**
+ * Joins the results of several `toClassicSchema()` calls for a Studio config.
+ * A named object type that more than one document uses is kept once.
+ */
+export function mergeClassicSchemas(
+  ...schemas: classic.SchemaTypeDefinition[][]
+): classic.SchemaTypeDefinition[] {
+  const merged = new Map<string, classic.SchemaTypeDefinition>()
+  for (const definition of schemas.flat()) {
+    const existing = merged.get(definition.name)
+    if (existing && !isSameDefinition(existing, definition)) {
+      throw new Error(
+        `Two different types are named "${definition.name}". If it is one type used by two documents, give both uses the same form`,
+      )
+    }
+    merged.set(definition.name, existing ?? definition)
+  }
+  return [...merged.values()]
+}
+
 function fieldNames(schema: ObjectLikeSchema) {
   return Object.keys(schema.shape)
     .filter(fieldName => !fieldName.startsWith('_'))

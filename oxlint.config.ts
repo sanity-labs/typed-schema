@@ -28,7 +28,7 @@ export default defineConfig({
   overrides: [
     {
       // scratch/demo files: unused variables and types are the point
-      files: ['examples/**', 'experiments/**'],
+      files: ['examples/**'],
       rules: {
         'no-unused-vars': 'off',
       },
@@ -36,7 +36,6 @@ export default defineConfig({
     {
       files: [
         'examples/**',
-        'experiments/**',
         'scripts/**',
         // docs build-time code runs in Node
         'docs/.vitepress/*.ts',

@@ -15,6 +15,7 @@ import {union} from '../../../creators/union'
 import {type ObjectSchemaOf, type Schema} from '../../../defs'
 import {deepPartial} from '../../../utils/deepPartial'
 import {toClassicSchema} from '../toClassicSchema'
+import {withoutValidation} from './withoutValidation'
 
 describe('recursive schemas', () => {
   test('self-reference through an array', () => {
@@ -27,7 +28,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Node})
 
-    expect(toClassicSchema(Tree)).toEqual([
+    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -54,7 +55,7 @@ describe('recursive schemas', () => {
     })
     const List = document({_type: literal('list'), items: array(Item)})
 
-    expect(toClassicSchema(List)).toEqual([
+    expect(withoutValidation(toClassicSchema(List))).toEqual([
       {
         type: 'document',
         name: 'list',
@@ -83,7 +84,7 @@ describe('recursive schemas', () => {
       },
     })
 
-    expect(toClassicSchema(Person)).toEqual([
+    expect(withoutValidation(toClassicSchema(Person))).toEqual([
       {
         type: 'document',
         name: 'person',
@@ -120,7 +121,7 @@ describe('recursive schemas', () => {
       body: Section,
     })
 
-    expect(toClassicSchema(Article)).toEqual([
+    expect(withoutValidation(toClassicSchema(Article))).toEqual([
       {
         type: 'document',
         name: 'article',
@@ -160,7 +161,7 @@ describe('recursive schemas', () => {
 
     const types = toClassicSchema(Tree)
     expect(types.map(type => type.name)).toEqual(['tree', 'node'])
-    expect(types[0]).toEqual({
+    expect(withoutValidation(types[0])).toEqual({
       type: 'document',
       name: 'tree',
       fields: [
@@ -203,7 +204,7 @@ describe('recursive schemas', () => {
       tags: lazy((): Schema => array(string())),
     })
 
-    expect(toClassicSchema(Place)).toEqual([
+    expect(withoutValidation(toClassicSchema(Place))).toEqual([
       {
         type: 'document',
         name: 'place',
@@ -232,7 +233,7 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Node})
 
-    expect(toClassicSchema(Tree)).toEqual([
+    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -259,11 +260,16 @@ describe('recursive schemas', () => {
     })
     const Tree = document({_type: literal('tree'), root: Branch})
 
-    expect(toClassicSchema(Tree)).toEqual([
+    expect(withoutValidation(toClassicSchema(Tree))).toEqual([
       {
         type: 'document',
         name: 'tree',
         fields: [{name: 'root', type: 'branch'}],
+      },
+      {
+        type: 'object',
+        name: 'leaf',
+        fields: [{name: 'value', type: 'string'}],
       },
       {
         type: 'object',
@@ -272,14 +278,7 @@ describe('recursive schemas', () => {
           {
             name: 'children',
             type: 'array',
-            of: [
-              {type: 'branch'},
-              {
-                type: 'object',
-                name: 'leaf',
-                fields: [{name: 'value', type: 'string'}],
-              },
-            ],
+            of: [{type: 'branch'}, {type: 'leaf'}],
           },
         ],
       },
@@ -302,7 +301,7 @@ describe('recursive schemas', () => {
       others: array(Node),
     })
 
-    expect(toClassicSchema(deepPartial(Tree))).toEqual([
+    expect(withoutValidation(toClassicSchema(deepPartial(Tree)))).toEqual([
       {
         type: 'document',
         name: 'tree',
@@ -336,7 +335,7 @@ describe('recursive schemas', () => {
     })
     const Doc = document({_type: literal('doc'), root: Wrapper})
 
-    expect(toClassicSchema(Doc)).toEqual([
+    expect(withoutValidation(toClassicSchema(Doc))).toEqual([
       {
         type: 'document',
         name: 'doc',
@@ -362,7 +361,7 @@ describe('recursive schemas', () => {
     ])
   })
 
-  test('throws on two different recursive object types with the same `_type`', () => {
+  test('throws on two different object types with the same `_type`', () => {
     const N1 = object({
       _type: literal('node'),
       x: string(),
@@ -380,7 +379,7 @@ describe('recursive schemas', () => {
     const Doc = document({_type: literal('doc'), a: N1, b: N2})
 
     expect(() => toClassicSchema(Doc)).toThrow(
-      /two different recursive object types have the `_type` "node"/,
+      /two different object types have the `_type` "node"/,
     )
   })
 
@@ -431,7 +430,7 @@ describe('recursive schemas', () => {
     })
     const Page = document({_type: literal('page'), gallery: Gallery})
 
-    expect(toClassicSchema(Page)).toEqual([
+    expect(withoutValidation(toClassicSchema(Page))).toEqual([
       {
         type: 'document',
         name: 'page',
@@ -461,7 +460,7 @@ describe('recursive schemas', () => {
       }),
     })
 
-    expect(toClassicSchema(Post)).toEqual([
+    expect(withoutValidation(toClassicSchema(Post))).toEqual([
       {
         type: 'document',
         name: 'post',
