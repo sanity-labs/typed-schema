@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+### Patch Changes
+
+- [#83](https://github.com/sanity-labs/typed-schema/pull/83) [`814bed3`](https://github.com/sanity-labs/typed-schema/commit/814bed319c8110d576c66872cb41721f1eab511d) Thanks [@bjoerge](https://github.com/bjoerge)! - An `optional()` field set to `null` now parses as missing instead of failing, so GROQ projections of fields a document doesn't have parse without `coalesce()`. The field is left out of the parsed value, so its type is unchanged.
+
 ## 0.9.0
 
 ### Minor Changes
