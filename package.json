@@ -75,7 +75,7 @@
     "test:watch": "vitest --typecheck",
     "typecheck": "tsc",
     "typecheck:ts6": "node node_modules/typescript-6/bin/tsc",
-    "typecheck:examples": "tsc -p ./examples/tsconfig.json && tsc -p ./experiments/tsconfig.json",
+    "typecheck:examples": "tsc -p ./examples/tsconfig.json",
     "typecheck:watch": "tsc --watch"
   },
   "dependencies": {

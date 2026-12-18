@@ -1,1 +1,5 @@
-export {toClassicSchema, type ToClassicSchemaOptions} from './toClassicSchema'
+export {
+  mergeClassicSchemas,
+  toClassicSchema,
+  type ToClassicSchemaOptions,
+} from './toClassicSchema'

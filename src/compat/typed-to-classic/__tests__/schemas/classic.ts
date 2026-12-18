@@ -90,16 +90,7 @@ export const classicHuman = [
                 name: 'span',
                 type: 'object',
               },
-              {
-                fields: [
-                  {
-                    name: 'name',
-                    type: 'string',
-                  },
-                ],
-                name: 'author',
-                type: 'object',
-              },
+              {type: 'author'},
             ],
           },
           {
@@ -112,51 +103,37 @@ export const classicHuman = [
       {
         name: 'pets',
         type: 'array',
-        of: [
-          {
-            name: 'avine',
-            type: 'object',
-            fields: [
-              {
-                name: 'name',
-                type: 'string',
-              },
-              {
-                name: 'squeaks',
-                type: 'boolean',
-              },
-            ],
-          },
-          {
-            name: 'feline',
-            type: 'object',
-            fields: [
-              {
-                name: 'name',
-                type: 'string',
-              },
-              {
-                name: 'meows',
-                type: 'boolean',
-              },
-            ],
-          },
-          {
-            name: 'canine',
-            type: 'object',
-            fields: [
-              {
-                name: 'name',
-                type: 'string',
-              },
-              {
-                name: 'barks',
-                type: 'boolean',
-              },
-            ],
-          },
-        ],
+        of: [{type: 'avine'}, {type: 'feline'}, {type: 'canine'}],
       },
+    ],
+  },
+  {
+    name: 'author',
+    type: 'object',
+    fields: [{name: 'name', type: 'string'}],
+  },
+  {
+    name: 'avine',
+    type: 'object',
+    fields: [
+      {name: 'name', type: 'string'},
+      {name: 'squeaks', type: 'boolean'},
+    ],
+  },
+  {
+    name: 'feline',
+    type: 'object',
+    fields: [
+      {name: 'name', type: 'string'},
+      {name: 'meows', type: 'boolean'},
+    ],
+  },
+  {
+    name: 'canine',
+    type: 'object',
+    fields: [
+      {name: 'name', type: 'string'},
+      {name: 'barks', type: 'boolean'},
     ],
   },
 ]

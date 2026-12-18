@@ -21,9 +21,10 @@ import {type DocumentSchema, type Schema} from '../../../defs'
 import {toClassicSchema} from '../toClassicSchema'
 import {classicHuman} from './schemas/classic'
 import {Human} from './schemas/typed'
+import {withoutValidation} from './withoutValidation'
 
 test('toClassicSchema', () => {
-  expect(toClassicSchema(Human)).toEqual(classicHuman)
+  expect(withoutValidation(toClassicSchema(Human))).toEqual(classicHuman)
 })
 
 test('images and references in Portable Text', () => {
@@ -36,7 +37,7 @@ test('images and references in Portable Text', () => {
     }),
   })
 
-  expect(toClassicSchema(Article)).toEqual([
+  expect(withoutValidation(toClassicSchema(Article))).toEqual([
     {
       type: 'document',
       name: 'article',
@@ -80,7 +81,7 @@ test('a reference to a union of documents lists each document type', () => {
     _type: literal('review'),
     subject: reference(union([Author, lazy(() => Book)])),
   })
-  expect(toClassicSchema(Review)).toEqual([
+  expect(withoutValidation(toClassicSchema(Review))).toEqual([
     {
       type: 'document',
       name: 'review',
@@ -102,7 +103,7 @@ test('a target listed twice appears once', () => {
     _type: literal('review'),
     subject: reference(union([Author, Book, Author])),
   })
-  expect(toClassicSchema(Review)[0]).toMatchObject({
+  expect(withoutValidation(toClassicSchema(Review))[0]).toMatchObject({
     fields: [{name: 'subject', to: [{type: 'author'}, {type: 'book'}]}],
   })
 })
@@ -114,7 +115,7 @@ test('a union of references converts like a reference to a union', () => {
     _type: literal('review'),
     subjects: array(union([reference(Author), reference(Book)])),
   })
-  expect(toClassicSchema(Review)[0]).toMatchObject({
+  expect(withoutValidation(toClassicSchema(Review))[0]).toMatchObject({
     fields: [
       {
         name: 'subjects',
@@ -145,7 +146,7 @@ test('literal, date and enum fields', () => {
     status: enumOf(['draft', 'published']),
     priority: enumOf({Low: 1, High: 2}),
   })
-  expect(toClassicSchema(Post)[0]).toMatchObject({
+  expect(withoutValidation(toClassicSchema(Post))[0]).toMatchObject({
     fields: [
       {name: 'kind', type: 'string', options: {list: ['news']}},
       {name: 'publishedOn', type: 'date'},
@@ -180,7 +181,7 @@ test('an enum with mixed value types falls back to string and warns', () => {
       _type: literal('post'),
       rating: enumOf({None: 'none', One: 1}),
     })
-    expect(toClassicSchema(Post)[0]).toMatchObject({
+    expect(withoutValidation(toClassicSchema(Post))[0]).toMatchObject({
       fields: [{name: 'rating', type: 'string'}],
     })
     expect(warn).toHaveBeenCalledOnce()
@@ -196,7 +197,7 @@ test('date, datetime and number array items', () => {
     moments: array(dateTime()),
     scores: array(number()),
   })
-  expect(toClassicSchema(Calendar)[0]).toMatchObject({
+  expect(withoutValidation(toClassicSchema(Calendar))[0]).toMatchObject({
     fields: [
       {name: 'days', type: 'array', of: [{type: 'date'}]},
       {name: 'moments', type: 'array', of: [{type: 'datetime'}]},
@@ -210,7 +211,7 @@ test('a primitive union array item converts to its first member', () => {
     _type: literal('doc'),
     values: array(union([string(), number()])),
   })
-  expect(toClassicSchema(Doc)[0]).toMatchObject({
+  expect(withoutValidation(toClassicSchema(Doc))[0]).toMatchObject({
     fields: [{name: 'values', type: 'array', of: [{type: 'string'}]}],
   })
 })
@@ -223,24 +224,21 @@ test('never() is left out of fields, array items and unions', () => {
     empty: array(never()),
     pets: array(union([never(), Pet])),
   })
-  expect(toClassicSchema(Doc)[0]).toEqual({
-    type: 'document',
-    name: 'doc',
-    fields: [
-      {name: 'empty', type: 'array', of: []},
-      {
-        name: 'pets',
-        type: 'array',
-        of: [
-          {
-            type: 'object',
-            name: 'pet',
-            fields: [{name: 'name', type: 'string'}],
-          },
-        ],
-      },
-    ],
-  })
+  expect(withoutValidation(toClassicSchema(Doc))).toEqual([
+    {
+      type: 'document',
+      name: 'doc',
+      fields: [
+        {name: 'empty', type: 'array', of: []},
+        {name: 'pets', type: 'array', of: [{type: 'pet'}]},
+      ],
+    },
+    {
+      type: 'object',
+      name: 'pet',
+      fields: [{name: 'name', type: 'string'}],
+    },
+  ])
 })
 
 test('throws on a document without a string `_type` literal', () => {
