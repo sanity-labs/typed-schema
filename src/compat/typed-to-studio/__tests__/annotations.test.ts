@@ -6,7 +6,7 @@ import {literal} from '../../../creators/literal'
 import {object} from '../../../creators/object'
 import {optional} from '../../../creators/optional'
 import {string} from '../../../creators/string'
-import {toClassicSchema} from '../toClassicSchema'
+import {toStudioSchema} from '../toStudioSchema'
 import {withoutValidation} from './withoutValidation'
 
 const Pet = document(
@@ -23,8 +23,8 @@ const Pet = document(
   {title: 'Pet', description: 'An animal'},
 )
 
-test('maps title, description, deprecated and readOnly to classic fields', () => {
-  expect(withoutValidation(toClassicSchema(Pet))).toEqual([
+test('maps title, description, deprecated and readOnly to Studio fields', () => {
+  expect(withoutValidation(toStudioSchema(Pet))).toEqual([
     {
       type: 'document',
       name: 'pet',
@@ -57,7 +57,7 @@ test('maps title, description, deprecated and readOnly to classic fields', () =>
 })
 
 test('resolves text in the requested locale', () => {
-  const [pet] = toClassicSchema(Pet, {locale: 'nb'})
+  const [pet] = toStudioSchema(Pet, {locale: 'nb'})
   const tags = (pet as any).fields.find((f: any) => f.name === 'tags')
   expect(tags.description).toBe('Nøkkelord')
 })

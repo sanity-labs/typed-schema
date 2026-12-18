@@ -13,7 +13,7 @@ import {optional} from '../../../creators/optional'
 import {reference} from '../../../creators/reference'
 import {string} from '../../../creators/string'
 import {defineForm} from '../../../form/defineForm'
-import {mergeClassicSchemas, toClassicSchema} from '../toClassicSchema'
+import {mergeStudioSchemas, toStudioSchema} from '../toStudioSchema'
 
 type Loose = any
 
@@ -59,7 +59,7 @@ const Pet = document({
 })
 
 test('without a form, fields come in schema order with their annotations', () => {
-  const [pet] = toClassicSchema(Pet)
+  const [pet] = toStudioSchema(Pet)
   expect(pet?.name).toBe('pet')
   expect(fieldsOf(pet).map(field => field.name)).toEqual(
     Object.keys(Pet.shape).filter(name => !name.startsWith('_')),
@@ -74,7 +74,7 @@ test('without a form, fields come in schema order with their annotations', () =>
 })
 
 test('fields are required unless optional, within their number constraints', () => {
-  const [pet] = toClassicSchema(Pet)
+  const [pet] = toStudioSchema(Pet)
   expect(fieldNamed(pet, 'name').validation(recordRule()).calls).toEqual([
     'required()',
   ])
@@ -121,7 +121,7 @@ test('a form sets how fields are presented, in schema order', () => {
       toys: {items: {toy: {title: 'Toy', fields: {name: {title: 'Toy name'}}}}},
     },
   })
-  const [pet, toy] = toClassicSchema(Pet, {form}) as Loose[]
+  const [pet, toy] = toStudioSchema(Pet, {form}) as Loose[]
 
   expect(pet.liveEdit).toBe(true)
   expect(pet.groups).toEqual([{name: 'health', title: 'Health', default: true}])
@@ -182,10 +182,7 @@ test('a named type that two documents use is kept once', () => {
   const Post = document({_type: literal('post'), tag: optional(Tag)})
   const Page = document({_type: literal('page'), tags: array(Tag)})
 
-  const types = mergeClassicSchemas(
-    toClassicSchema(Post),
-    toClassicSchema(Page),
-  )
+  const types = mergeStudioSchemas(toStudioSchema(Post), toStudioSchema(Page))
   expect(types.map(type => type.name)).toEqual(['post', 'tag', 'page'])
   expect(fieldNamed(types[0], 'tag').type).toBe('tag')
 
@@ -193,7 +190,7 @@ test('a named type that two documents use is kept once', () => {
     fields: {tags: {items: {tag: {fields: {label: {title: 'Label'}}}}}},
   })
   expect(() =>
-    mergeClassicSchemas(toClassicSchema(Post), toClassicSchema(Page, {form})),
+    mergeStudioSchemas(toStudioSchema(Post), toStudioSchema(Page, {form})),
   ).toThrow(/Two different types are named "tag"/)
 })
 
@@ -202,14 +199,14 @@ test('a field can take a type Studio already has', () => {
   const Place = document({_type: literal('place'), icon: Icon})
   const form = defineForm(Place, {fields: {icon: {studio: {type: 'icon'}}}})
 
-  const types = toClassicSchema(Place, {form}) as Loose[]
+  const types = toStudioSchema(Place, {form}) as Loose[]
   expect(types.length).toBe(1)
   expect(fieldNamed(types[0], 'icon').type).toBe('icon')
 })
 
 test('a form with a field the schema lacks is refused', () => {
   expect(() =>
-    toClassicSchema(Owner, {form: {fields: {name: {}, age: {}}} as Loose}),
+    toStudioSchema(Owner, {form: {fields: {name: {}, age: {}}} as Loose}),
   ).toThrow(/The form has fields the schema does not: age/)
 })
 
@@ -220,7 +217,7 @@ test('a form sets the title, description and readOnly of the document', () => {
     readonly: true,
     fields: {name: {description: 'Full name'}},
   })
-  const [owner] = toClassicSchema(Owner, {form}) as Loose[]
+  const [owner] = toStudioSchema(Owner, {form}) as Loose[]
   expect(owner.title).toBe('Pet owner')
   expect(owner.description).toBe('Who the pet lives with')
   expect(owner.readOnly).toBe(true)
@@ -229,7 +226,7 @@ test('a form sets the title, description and readOnly of the document', () => {
 
 test('a fieldset without options has no options', () => {
   const form = defineForm(Owner, {fieldsets: [{name: 'main', title: 'Main'}]})
-  const [owner] = toClassicSchema(Owner, {form}) as Loose[]
+  const [owner] = toStudioSchema(Owner, {form}) as Loose[]
   expect(owner.fieldsets).toEqual([{name: 'main', title: 'Main'}])
 })
 
@@ -238,7 +235,7 @@ test('exclusive number bounds become greaterThan and lessThan', () => {
     _type: literal('reading'),
     value: number({gt: 0, lt: 10}),
   })
-  const [reading] = toClassicSchema(Reading)
+  const [reading] = toStudioSchema(Reading)
   expect(fieldNamed(reading, 'value').validation(recordRule()).calls).toEqual([
     'required()',
     'greaterThan(0)',
@@ -259,7 +256,7 @@ test('array items take their options from `item`', () => {
       tags: {item: {title: 'Tag'}},
     },
   })
-  const [trip] = toClassicSchema(Trip, {form}) as Loose[]
+  const [trip] = toStudioSchema(Trip, {form}) as Loose[]
   const [stop] = fieldNamed(trip, 'stops').of
   expect(stop.title).toBe('Stop')
   expect(fieldNamed(stop, 'at').title).toBe('At')

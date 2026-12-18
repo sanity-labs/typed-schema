@@ -2,7 +2,7 @@
 
 ## Constraints checked at compile time
 
-Sanity accepts almost any shape of content, but it does have rules. A classic Sanity schema reports violations of those rules at runtime, usually when the Studio reloads during development. With typed schemas the same violations are type errors in your editor and in `tsc`:
+Sanity accepts almost any shape of content, but it does have rules. A Sanity Studio schema reports violations of those rules at runtime, usually when the Studio reloads during development. With typed schemas the same violations are type errors in your editor and in `tsc`:
 
 1. Arrays of arrays.
 2. Arrays that mix primitive values and objects.
@@ -48,7 +48,7 @@ The [playground](/playground) shows these errors as you type.
 
 ## Sharing a content model outside the Studio
 
-A classic Sanity schema mixes the content model with presentation: input components, previews, field groups and titles. That makes the schema hard to use outside the Studio and hard to reuse across teams.
+A Sanity Studio schema mixes the content model with presentation: input components, previews, field groups and titles. That makes the schema hard to use outside the Studio and hard to reuse across teams.
 
 A typed schema is plain data describing content only. It can be:
 

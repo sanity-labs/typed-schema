@@ -18,13 +18,13 @@ import {reference} from '../../../creators/reference'
 import {string} from '../../../creators/string'
 import {union} from '../../../creators/union'
 import {type DocumentSchema, type Schema} from '../../../defs'
-import {toClassicSchema} from '../toClassicSchema'
-import {classicHuman} from './schemas/classic'
+import {toStudioSchema} from '../toStudioSchema'
+import {studioHuman} from './schemas/studio'
 import {Human} from './schemas/typed'
 import {withoutValidation} from './withoutValidation'
 
-test('toClassicSchema', () => {
-  expect(withoutValidation(toClassicSchema(Human))).toEqual(classicHuman)
+test('toStudioSchema', () => {
+  expect(withoutValidation(toStudioSchema(Human))).toEqual(studioHuman)
 })
 
 test('images and references in Portable Text', () => {
@@ -37,7 +37,7 @@ test('images and references in Portable Text', () => {
     }),
   })
 
-  expect(withoutValidation(toClassicSchema(Article))).toEqual([
+  expect(withoutValidation(toStudioSchema(Article))).toEqual([
     {
       type: 'document',
       name: 'article',
@@ -81,7 +81,7 @@ test('a reference to a union of documents lists each document type', () => {
     _type: literal('review'),
     subject: reference(union([Author, lazy(() => Book)])),
   })
-  expect(withoutValidation(toClassicSchema(Review))).toEqual([
+  expect(withoutValidation(toStudioSchema(Review))).toEqual([
     {
       type: 'document',
       name: 'review',
@@ -103,7 +103,7 @@ test('a target listed twice appears once', () => {
     _type: literal('review'),
     subject: reference(union([Author, Book, Author])),
   })
-  expect(withoutValidation(toClassicSchema(Review))[0]).toMatchObject({
+  expect(withoutValidation(toStudioSchema(Review))[0]).toMatchObject({
     fields: [{name: 'subject', to: [{type: 'author'}, {type: 'book'}]}],
   })
 })
@@ -115,7 +115,7 @@ test('a union of references converts like a reference to a union', () => {
     _type: literal('review'),
     subjects: array(union([reference(Author), reference(Book)])),
   })
-  expect(withoutValidation(toClassicSchema(Review))[0]).toMatchObject({
+  expect(withoutValidation(toStudioSchema(Review))[0]).toMatchObject({
     fields: [
       {
         name: 'subjects',
@@ -133,8 +133,8 @@ test('a union of documents outside a reference throws', () => {
     _type: literal('review'),
     subject: union([Author, Book]),
   })
-  expect(() => toClassicSchema(Review)).toThrow(
-    'A union() of documents can only be a reference() target in a classic schema',
+  expect(() => toStudioSchema(Review)).toThrow(
+    'A union() of documents can only be a reference() target in a Studio schema',
   )
 })
 
@@ -146,7 +146,7 @@ test('literal, date and enum fields', () => {
     status: enumOf(['draft', 'published']),
     priority: enumOf({Low: 1, High: 2}),
   })
-  expect(withoutValidation(toClassicSchema(Post))[0]).toMatchObject({
+  expect(withoutValidation(toStudioSchema(Post))[0]).toMatchObject({
     fields: [
       {name: 'kind', type: 'string', options: {list: ['news']}},
       {name: 'publishedOn', type: 'date'},
@@ -181,7 +181,7 @@ test('an enum with mixed value types falls back to string and warns', () => {
       _type: literal('post'),
       rating: enumOf({None: 'none', One: 1}),
     })
-    expect(withoutValidation(toClassicSchema(Post))[0]).toMatchObject({
+    expect(withoutValidation(toStudioSchema(Post))[0]).toMatchObject({
       fields: [{name: 'rating', type: 'string'}],
     })
     expect(warn).toHaveBeenCalledOnce()
@@ -197,7 +197,7 @@ test('date, datetime and number array items', () => {
     moments: array(dateTime()),
     scores: array(number()),
   })
-  expect(withoutValidation(toClassicSchema(Calendar))[0]).toMatchObject({
+  expect(withoutValidation(toStudioSchema(Calendar))[0]).toMatchObject({
     fields: [
       {name: 'days', type: 'array', of: [{type: 'date'}]},
       {name: 'moments', type: 'array', of: [{type: 'datetime'}]},
@@ -211,7 +211,7 @@ test('a primitive union array item converts to its first member', () => {
     _type: literal('doc'),
     values: array(union([string(), number()])),
   })
-  expect(withoutValidation(toClassicSchema(Doc))[0]).toMatchObject({
+  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
     fields: [{name: 'values', type: 'array', of: [{type: 'string'}]}],
   })
 })
@@ -224,7 +224,7 @@ test('never() is left out of fields, array items and unions', () => {
     empty: array(never()),
     pets: array(union([never(), Pet])),
   })
-  expect(withoutValidation(toClassicSchema(Doc))).toEqual([
+  expect(withoutValidation(toStudioSchema(Doc))).toEqual([
     {
       type: 'document',
       name: 'doc',
@@ -247,7 +247,7 @@ test('throws on a document without a string `_type` literal', () => {
     ...Untyped,
     shape: {...Untyped.shape, _type: string()},
   } as unknown as DocumentSchema
-  expect(() => toClassicSchema(schema)).toThrow(
+  expect(() => toStudioSchema(schema)).toThrow(
     'Expected _type property of schema to be a string literal',
   )
 })
@@ -259,7 +259,7 @@ test('throws on a lazy reference target that is not a document', () => {
     // reference() checks its target on creation, but not a lazy one
     pet: reference(lazy(() => Pet as unknown as DocumentSchema)),
   })
-  expect(() => toClassicSchema(Doc)).toThrow(
+  expect(() => toStudioSchema(Doc)).toThrow(
     'References can only reference documents, not other types',
   )
 })
@@ -271,7 +271,7 @@ test('throws on a reference to a document without a `_type` literal', () => {
     shape: {...Author.shape, _type: string()},
   } as unknown as DocumentSchema
   const Doc = document({_type: literal('doc'), author: reference(Untyped)})
-  expect(() => toClassicSchema(Doc)).toThrow(
+  expect(() => toStudioSchema(Doc)).toThrow(
     'References can only reference named document types',
   )
 })
@@ -281,7 +281,7 @@ test('throws on an unsupported array item type', () => {
     _type: literal('doc'),
     statuses: array(enumOf(['a', 'b']) as any),
   })
-  expect(() => toClassicSchema(Doc)).toThrow('Unsupported schema type enum')
+  expect(() => toStudioSchema(Doc)).toThrow('Unsupported schema type enum')
 })
 
 test('a lazy union of documents in an array throws', () => {
@@ -292,8 +292,8 @@ test('a lazy union of documents in an array throws', () => {
     // array() checks its element on creation, but not a lazy one
     subjects: array(lazy(() => union([Author, Book])) as any),
   })
-  expect(() => toClassicSchema(Review)).toThrow(
-    'A union() of documents can only be a reference() target in a classic schema',
+  expect(() => toStudioSchema(Review)).toThrow(
+    'A union() of documents can only be a reference() target in a Studio schema',
   )
 })
 
@@ -301,7 +301,7 @@ test('throws when untyped objects nest past the depth limit', () => {
   // each resolution builds a new schema, so the cycle is never seen by identity
   const nested = (): Schema => object({child: optional(lazy(nested))})
   const Doc = document({_type: literal('doc'), root: nested()})
-  expect(() => toClassicSchema(Doc as DocumentSchema)).toThrow(
+  expect(() => toStudioSchema(Doc as DocumentSchema)).toThrow(
     'objects are nested more than 100 levels deep',
   )
 })

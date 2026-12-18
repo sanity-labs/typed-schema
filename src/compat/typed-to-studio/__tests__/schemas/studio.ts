@@ -1,4 +1,4 @@
-export const classicHuman = [
+export const studioHuman = [
   {
     name: 'human',
     type: 'document',

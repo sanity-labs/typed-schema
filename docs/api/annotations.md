@@ -11,9 +11,9 @@ Every creator except `optional()` and `never()` takes a `SchemaAnnotations` obje
 | `validateExamples(schema)`                          | Parses every `examples` entry in the tree against its schema; returns `{ok: true, value}` or `{ok: false, error: ExampleError}`   |
 | `validateExamplesOrThrow(schema)`                   | Same, returning the schema and throwing the `ExampleError` instead                                                                |
 | `ExampleError`                                      | `failures`: each failing example with its `schemaPath`, `index`, `example` and parse `issues`. `message` lists them, one per line |
-| `toClassicSchema(schema, {locale?, fallback?})`     | Maps `title`, `description`, `deprecated` and `readOnly` onto the classic definitions; see [Sanity Studio](/guide/studio)         |
+| `toStudioSchema(schema, {locale?, fallback?})`      | Maps `title`, `description`, `deprecated` and `readOnly` onto the Studio definitions; see [Sanity Studio](/guide/studio)          |
 | `ExampleFailure`                                    | One entry in `ExampleError.failures`                                                                                              |
 | `ValidateExamplesResult<S>`                         | What `validateExamples` returns                                                                                                   |
 | `ResolvedSchemaAnnotations`                         | What `getAnnotations` returns: `SchemaAnnotations` with text resolved to strings                                                  |
 | `GetAnnotationsOptions`                             | `{locale?, fallback?}`, for `getAnnotations` and `resolveAnnotationText`                                                          |
-| `ToClassicSchemaOptions`                            | `{locale?, fallback?}`, for `toClassicSchema`; the same as `GetAnnotationsOptions`                                                |
+| `ToStudioSchemaOptions`                             | `{locale?, fallback?}`, for `toStudioSchema`; the same as `GetAnnotationsOptions`                                                 |

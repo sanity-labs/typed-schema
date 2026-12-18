@@ -29,7 +29,7 @@ import {
 } from '../defs'
 
 /**
- * Classic Studio properties copied onto the generated definition as they are:
+ * Studio properties copied onto the generated definition as they are:
  * `components`, `options`, `validation`, a custom `type`. For what the form
  * vocabulary has no word for yet.
  */

@@ -1,4 +1,4 @@
-import type * as classic from '@sanity/types'
+import type * as sanity from '@sanity/types'
 
 import {
   isAssetSchema,
@@ -42,7 +42,7 @@ import {
 import {getLazySchema} from '../../helpers/getLazySchema'
 import {listReferenceTargets} from '../../helpers/referenceTargets'
 
-export type ToClassicSchemaOptions<S extends Schema = Schema> =
+export type ToStudioSchemaOptions<S extends Schema = Schema> =
   GetAnnotationsOptions & {
     /** How the document is presented, from `defineForm()` */
     form?: FormDef<S>
@@ -65,11 +65,11 @@ function isGeopointSchema(schema: Schema) {
 }
 
 /**
- * The classic field/type properties a schema's annotations map to
+ * The Studio field/type properties a schema's annotations map to
  * @param schema - the schema to read annotations from
  * @param options - which locale to resolve annotation text in
  */
-function classicAnnotations(schema: Schema, options: GetAnnotationsOptions) {
+function studioAnnotations(schema: Schema, options: GetAnnotationsOptions) {
   const annotations = getAnnotations(schema, options)
   if (!annotations) {
     return {}
@@ -86,8 +86,8 @@ function classicAnnotations(schema: Schema, options: GetAnnotationsOptions) {
   }
 }
 
-/** The classic properties the form options shared by all types map to */
-function classicFormOptions(def: Def | undefined) {
+/** The Studio properties the form options shared by all types map to */
+function studioFormOptions(def: Def | undefined) {
   if (!def) {
     return {}
   }
@@ -102,8 +102,8 @@ function classicFormOptions(def: Def | undefined) {
   }
 }
 
-/** The classic properties the form options of objects and documents map to */
-function classicObjectFormOptions(def: Def | undefined) {
+/** The Studio properties the form options of objects and documents map to */
+function studioObjectFormOptions(def: Def | undefined) {
   if (!def) {
     return {}
   }
@@ -125,7 +125,7 @@ function classicObjectFormOptions(def: Def | undefined) {
 
 /**
  * Copies `def.studio` onto a definition. `options` are merged rather than
- * replaced, and `validation` is left for {@link classicValidation} to combine
+ * replaced, and `validation` is left for {@link studioValidation} to combine
  * with what the schema requires.
  */
 function withStudioOverrides<T extends object>(
@@ -175,7 +175,7 @@ function constrain(rule: Rule, constraints: NumberConstraints | undefined) {
  * within the constraints given to `number()`, and whatever `studio.validation`
  * adds
  */
-function classicValidation(lazySchema: Schema, def: Def | undefined) {
+function studioValidation(lazySchema: Schema, def: Def | undefined) {
   const schema = getLazySchema(lazySchema)
   const isRequired = !isOptionalSchema(schema)
   const type = isOptionalSchema(schema) ? getLazySchema(schema.type) : schema
@@ -209,7 +209,7 @@ interface Context {
    */
   hoisted: Map<
     string,
-    {schema: ObjectLikeSchema; definition: classic.SchemaTypeDefinition}
+    {schema: ObjectLikeSchema; definition: sanity.SchemaTypeDefinition}
   >
   /**
    * Object types currently being converted, outermost first. Typed objects
@@ -225,10 +225,10 @@ interface Context {
   options: GetAnnotationsOptions
 }
 
-export function toClassicSchema<S extends DocumentSchema>(
+export function toStudioSchema<S extends DocumentSchema>(
   schema: S,
-  options: ToClassicSchemaOptions<S> = {},
-): classic.SchemaTypeDefinition[] {
+  options: ToStudioSchemaOptions<S> = {},
+): sanity.SchemaTypeDefinition[] {
   const typeLiteral = schema.shape._type
 
   if (
@@ -252,12 +252,12 @@ export function toClassicSchema<S extends DocumentSchema>(
     {
       type: 'document',
       name: typeLiteral.value,
-      ...classicAnnotations(schema, annotationOptions),
+      ...studioAnnotations(schema, annotationOptions),
       ...(def?.title !== undefined && {title: def.title}),
       ...(def?.description !== undefined && {description: def.description}),
       ...(def?.liveEdit !== undefined && {liveEdit: def.liveEdit}),
       ...(def?.readonly !== undefined && {readOnly: def.readonly}),
-      ...classicObjectFormOptions(def),
+      ...studioObjectFormOptions(def),
       fields: convertFields(schema.shape, context, def?.fields),
     },
     def,
@@ -291,9 +291,9 @@ function convertItem(
   lazySchema: Schema,
   context: Context,
   def?: Def,
-): classic.ArrayOfType | classic.ArrayOfType[] {
+): sanity.ArrayOfType | sanity.ArrayOfType[] {
   const items = convertItemType(lazySchema, context, def)
-  const annotations = classicAnnotations(lazySchema, context.options)
+  const annotations = studioAnnotations(lazySchema, context.options)
   return Array.isArray(items)
     ? items.map(item => ({...item, ...annotations}))
     : {...items, ...annotations}
@@ -319,18 +319,18 @@ function convertItemType(
   lazySchema: Schema,
   context: Context,
   def?: Def,
-): classic.ArrayOfType | classic.ArrayOfType[] {
+): sanity.ArrayOfType | sanity.ArrayOfType[] {
   const schema = getLazySchema(lazySchema)
   if (isDocumentUnionSchema(schema)) {
     throw new Error(
-      'A union() of documents can only be a reference() target in a classic schema, e.g. reference(union([Author, Book]))',
+      'A union() of documents can only be a reference() target in a Studio schema, e.g. reference(union([Author, Book]))',
     )
   }
   if (isAssetSchema(schema)) {
-    return assetToClassicSchema(schema, context) as classic.ArrayOfType
+    return assetToStudioSchema(schema, context) as sanity.ArrayOfType
   }
   if (isBlockSchema(schema)) {
-    return blockToClassicSchema(schema, context)
+    return blockToStudioSchema(schema, context)
   }
   if (isPrimitiveUnionSchema(schema)) {
     // we don't support this currently in v3, so fallback to the first type
@@ -341,7 +341,7 @@ function convertItemType(
     return convertItem(unionType, context)
   }
   if (isReferenceSchema(schema)) {
-    return referenceToClassicSchema(schema)
+    return referenceToStudioSchema(schema)
   }
   if (isGeopointSchema(schema)) {
     return {type: 'geopoint'}
@@ -350,11 +350,11 @@ function convertItemType(
     const item = itemDef(schema, def)
     return withStudioOverrides(
       {
-        ...objectToClassicSchema(schema, context, schema.shape, item),
-        ...classicFormOptions(item),
+        ...objectToStudioSchema(schema, context, schema.shape, item),
+        ...studioFormOptions(item),
       },
       item,
-    ) as classic.ArrayOfType
+    ) as sanity.ArrayOfType
   }
   if (isLiteralSchema(schema)) {
     return {
@@ -395,12 +395,12 @@ function convertField(
   lazySchema: Schema,
   context: Context,
   def?: Def,
-): classic.FieldDefinition | classic.FieldDefinition[] {
+): sanity.FieldDefinition | sanity.FieldDefinition[] {
   const fields = convertFieldType(fieldName, lazySchema, context, def)
   const properties = {
-    ...classicAnnotations(lazySchema, context.options),
-    ...classicFormOptions(def),
-    ...classicValidation(lazySchema, def),
+    ...studioAnnotations(lazySchema, context.options),
+    ...studioFormOptions(def),
+    ...studioValidation(lazySchema, def),
   }
   return [fields]
     .flat()
@@ -412,14 +412,14 @@ function convertFieldType(
   lazySchema: Schema,
   context: Context,
   def?: Def,
-): classic.FieldDefinition | classic.FieldDefinition[] {
+): sanity.FieldDefinition | sanity.FieldDefinition[] {
   const schema = getLazySchema(lazySchema)
   if (isOptionalSchema(schema)) {
     return convertFieldType(fieldName, schema.type, context, def)
   }
   if (isDocumentUnionSchema(schema)) {
     throw new Error(
-      'A union() of documents can only be a reference() target in a classic schema, e.g. reference(union([Author, Book]))',
+      'A union() of documents can only be a reference() target in a Studio schema, e.g. reference(union([Author, Book]))',
     )
   }
 
@@ -433,7 +433,7 @@ function convertFieldType(
   if (isObjectSchema(schema)) {
     return [
       {
-        ...objectToClassicSchema(schema, context, schema.shape, def),
+        ...objectToStudioSchema(schema, context, schema.shape, def),
         name: fieldName,
       },
     ]
@@ -450,10 +450,10 @@ function convertFieldType(
     ]
   }
   if (isReferenceSchema(schema)) {
-    return {...referenceToClassicSchema(schema), name: fieldName}
+    return {...referenceToStudioSchema(schema), name: fieldName}
   }
   if (isAssetSchema(schema)) {
-    return {...assetToClassicSchema(schema, context), name: fieldName}
+    return {...assetToStudioSchema(schema, context), name: fieldName}
   }
   if (isDateTimeSchema(schema)) {
     return {name: fieldName, type: 'datetime'}
@@ -478,7 +478,7 @@ function convertFieldType(
         .flat()
         .map(item =>
           isPrimitiveArraySchema(schema) && def?.item
-            ? {...item, ...classicFormOptions(def.item)}
+            ? {...item, ...studioFormOptions(def.item)}
             : item,
         ),
       ...(def?.draggable !== undefined && {
@@ -521,12 +521,12 @@ function convertFieldType(
 }
 
 /**
- * Converts an object-like schema to an inline classic definition, or, for a
+ * Converts an object-like schema to an inline Studio definition, or, for a
  * typed object that contains itself, to `{type: <_type name>}` with the
  * definition hoisted to the top level. `shape` lets assets leave out their
  * system fields while keeping the schema's identity.
  */
-function objectToClassicSchema<S extends ObjectLikeSchema>(
+function objectToStudioSchema<S extends ObjectLikeSchema>(
   schema: S,
   context: Context,
   shape: ObjectShape = schema.shape,
@@ -605,8 +605,8 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
   const definition = {
     type: schema.typeName,
     name: typeName,
-    ...classicAnnotations(schema, context.options),
-    ...classicObjectFormOptions(def),
+    ...studioAnnotations(schema, context.options),
+    ...studioObjectFormOptions(def),
     fields: convertFields(shape, context, def?.fields),
   }
   context.converting.pop()
@@ -622,7 +622,7 @@ function objectToClassicSchema<S extends ObjectLikeSchema>(
     }
     context.hoisted.set(hoistableName, {
       schema,
-      definition: definition as classic.SchemaTypeDefinition,
+      definition: definition as sanity.SchemaTypeDefinition,
     })
     return {type: hoistableName}
   }
@@ -638,13 +638,13 @@ function isSameDefinition(a: unknown, b: unknown) {
 }
 
 /**
- * Joins the results of several `toClassicSchema()` calls for a Studio config.
+ * Joins the results of several `toStudioSchema()` calls for a Studio config.
  * A named object type that more than one document uses is kept once.
  */
-export function mergeClassicSchemas(
-  ...schemas: classic.SchemaTypeDefinition[][]
-): classic.SchemaTypeDefinition[] {
-  const merged = new Map<string, classic.SchemaTypeDefinition>()
+export function mergeStudioSchemas(
+  ...schemas: sanity.SchemaTypeDefinition[][]
+): sanity.SchemaTypeDefinition[] {
+  const merged = new Map<string, sanity.SchemaTypeDefinition>()
   for (const definition of schemas.flat()) {
     const existing = merged.get(definition.name)
     if (existing && !isSameDefinition(existing, definition)) {
@@ -664,7 +664,7 @@ function fieldNames(schema: ObjectLikeSchema) {
     .join()
 }
 
-function referenceToClassicSchema(schema: ReferenceSchema) {
+function referenceToStudioSchema(schema: ReferenceSchema) {
   const to = listReferenceTargets(schema.referenceType).map(target => {
     const referenceType = getLazySchema(target)
     if (!isDocumentSchema(referenceType)) {
@@ -681,7 +681,7 @@ function referenceToClassicSchema(schema: ReferenceSchema) {
   const types = Array.from(new Set(to), type => ({type}))
   return {type: 'reference', to: types.length === 1 ? types[0] : types}
 }
-function blockToClassicSchema<S extends BlockSchema>(
+function blockToStudioSchema<S extends BlockSchema>(
   schema: S,
   context: Context,
 ) {
@@ -700,13 +700,13 @@ function blockToClassicSchema<S extends BlockSchema>(
   }
 }
 
-function assetToClassicSchema<S extends AssetSchema>(
+function assetToStudioSchema<S extends AssetSchema>(
   schema: S,
   context: Context,
 ) {
   const systemFieldNames = ['asset']
 
-  return objectToClassicSchema(
+  return objectToStudioSchema(
     schema,
     context,
     Object.fromEntries(

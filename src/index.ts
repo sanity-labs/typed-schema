@@ -120,5 +120,5 @@ export * from './content-utils/getInstanceName'
 export * from './form/defineForm'
 export type * from './form/types'
 
-// Classic (Studio) schema interop
-export * from './compat/typed-to-classic'
+// Studio schema interop
+export * from './compat/typed-to-studio'

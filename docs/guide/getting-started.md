@@ -57,4 +57,4 @@ Hover any name in the examples on this site to see its type. To try your own sch
 
 - [Declaring a document](./declaring-a-document) covers the creators you will use most.
 - [Parsing and errors](./parsing) explains runtime validation.
-- [Why typed schemas](./why) describes what the library checks that a classic schema does not.
+- [Why typed schemas](./why) describes what the library checks that a Sanity Studio schema does not.
