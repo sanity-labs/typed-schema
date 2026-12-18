@@ -361,7 +361,10 @@ function parseNumberConstraints(
       ],
     }
   }
-  if (constraints.step !== undefined && input % constraints.step !== 0) {
+  if (
+    constraints.step !== undefined &&
+    !isMultipleOf(input, constraints.step)
+  ) {
     return {
       ok: false,
       issues: [
@@ -375,6 +378,20 @@ function parseNumberConstraints(
     }
   }
   return {ok: true, value: input}
+}
+
+// Integer steps are checked exactly. A fractional step like 0.1 has no exact
+// binary representation, so 0.3 / 0.1 is 2.9999999999999996: accept a quotient
+// within a few ulps of an integer.
+function isMultipleOf(input: number, step: number): boolean {
+  if (Number.isInteger(step)) {
+    return input % step === 0
+  }
+  const quotient = input / step
+  return (
+    Math.abs(quotient - Math.round(quotient)) <=
+    4 * Number.EPSILON * Math.max(1, Math.abs(quotient))
+  )
 }
 
 function parseNumber(

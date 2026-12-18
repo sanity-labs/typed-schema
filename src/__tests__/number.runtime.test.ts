@@ -124,6 +124,42 @@ test('step constraints', () => {
   `)
 })
 
+test('fractional step constraints tolerate floating-point rounding', () => {
+  const Tenths = number({step: 0.1})
+  expect(parse(Tenths, 0.3)).toEqual({ok: true, value: 0.3})
+  expect(parse(Tenths, 0.7)).toEqual({ok: true, value: 0.7})
+  expect(parse(Tenths, -0.3)).toEqual({ok: true, value: -0.3})
+  expect(parse(Tenths, 0)).toEqual({ok: true, value: 0})
+  expect(parse(number({step: 0.05}), 1.15)).toEqual({ok: true, value: 1.15})
+  expect(parse(number({step: 0.01}), 19.99)).toEqual({ok: true, value: 19.99})
+  expect(parse(number({step: 0.5}), 4.5)).toEqual({ok: true, value: 4.5})
+
+  expect(parse(Tenths, 0.25)).toMatchInlineSnapshot(`
+    {
+      "error": ParseError {
+        "issues": [
+          {
+            "code": "NUM_NOT_MULTIPLE_OF",
+            "message": "Expected a number that is a multiple of 0.1",
+            "path": [],
+          },
+        ],
+        "message": "Invalid input at <root>: Expected a number that is a multiple of 0.1",
+      },
+      "ok": false,
+    }
+  `)
+  expect(parse(Tenths, 0.3000001).ok).toBe(false)
+  expect(parse(Tenths, 0.01).ok).toBe(false)
+  expect(parse(number({step: 0.05}), 1.17).ok).toBe(false)
+})
+
+test('integer step constraints stay exact', () => {
+  expect(parse(number({step: 1}), 1.5).ok).toBe(false)
+  expect(parse(number({step: 1}), 1 + 1e-15).ok).toBe(false)
+  expect(parse(number({step: 3}), -9)).toEqual({ok: true, value: -9})
+})
+
 test('zero is a valid constraint boundary', () => {
   expect(parse(number({min: 0}), 0)).toEqual({ok: true, value: 0})
   expect(parse(number({min: 0}), -5).ok).toBe(false)
