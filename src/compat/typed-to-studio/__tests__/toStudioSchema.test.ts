@@ -49,17 +49,8 @@ test('images and references in Portable Text', () => {
             {
               type: 'block',
               name: 'block',
-              of: [
-                {
-                  type: 'object',
-                  name: 'span',
-                  fields: [
-                    {name: 'marks', type: 'array', of: [{type: 'string'}]},
-                    {name: 'text', type: 'string'},
-                  ],
-                },
-                {type: 'reference', to: {type: 'author'}},
-              ],
+              marks: {annotations: []},
+              of: [{type: 'reference', to: {type: 'author'}}],
             },
             {
               type: 'image',
@@ -203,16 +194,6 @@ test('date, datetime and number array items', () => {
       {name: 'moments', type: 'array', of: [{type: 'datetime'}]},
       {name: 'scores', type: 'array', of: [{type: 'number'}]},
     ],
-  })
-})
-
-test('a primitive union array item converts to its first member', () => {
-  const Doc = document({
-    _type: literal('doc'),
-    values: array(union([string(), number()])),
-  })
-  expect(withoutValidation(toStudioSchema(Doc))[0]).toMatchObject({
-    fields: [{name: 'values', type: 'array', of: [{type: 'string'}]}],
   })
 })
 

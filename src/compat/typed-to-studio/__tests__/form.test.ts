@@ -204,6 +204,52 @@ test('a field can take a type Studio already has', () => {
   expect(fieldNamed(types[0], 'icon').type).toBe('icon')
 })
 
+test('an array item can take a type Studio already has', () => {
+  const Slug = object({_type: literal('slug'), current: string()})
+  const Page = document({_type: literal('page'), slugs: array(Slug)})
+  const form = defineForm(Page, {
+    fields: {slugs: {items: {slug: {title: 'Slug', studio: {type: 'slug'}}}}},
+  })
+
+  const types = toStudioSchema(Page, {form}) as Loose[]
+  expect(types.length).toBe(1)
+  expect(fieldNamed(types[0], 'slugs').of).toEqual([
+    {type: 'slug', title: 'Slug'},
+  ])
+})
+
+test('studio.validation of an array item is applied to the item', () => {
+  const Tag = object({_type: literal('tag'), label: string()})
+  const Post = document({_type: literal('post'), tags: array(Tag)})
+  const form = defineForm(Post, {
+    fields: {
+      tags: {
+        items: {
+          tag: {studio: {validation: (rule: Loose) => rule.custom('tag')}},
+        },
+      },
+    },
+  })
+
+  const [post] = toStudioSchema(Post, {form}) as Loose[]
+  const [tag] = fieldNamed(post, 'tags').of
+  expect(tag.type).toBe('tag')
+  expect(tag.validation(recordRule()).calls).toEqual(['custom(tag)'])
+})
+
+test('studio.validation of a document form is applied to the document', () => {
+  const form = defineForm(Owner, {
+    studio: {validation: (rule: Loose) => rule.custom('owner')},
+  })
+  const [owner] = toStudioSchema(Owner, {form}) as Loose[]
+  expect(owner.validation(recordRule()).calls).toEqual(['custom(owner)'])
+})
+
+test('a document has no validation without a form that gives one', () => {
+  const [owner] = toStudioSchema(Owner) as Loose[]
+  expect(owner.validation).toBe(undefined)
+})
+
 test('a form with a field the schema lacks is refused', () => {
   expect(() =>
     toStudioSchema(Owner, {form: {fields: {name: {}, age: {}}} as Loose}),
